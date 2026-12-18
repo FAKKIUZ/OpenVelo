@@ -52,4 +52,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not refuses("--top", "0", "--save", str(t / "ok.json"))
     assert json.loads((t / "ok.json").read_text()) == {"image_bytes": 1234, "bss_bytes": 0x1C00}
     assert not refuses("--top", "0", "--base", str(t / "ok.json"))
+    size.B_DEV = str(t / "dev")                                      # --dev reads another directory: missing here, then the same files
+    assert refuses("--top", "0", "--dev")
+    (t / "dev").mkdir()
+    (t / "dev" / (size.NAME + ".map")).write_text(MAP)
+    (t / "dev" / (size.NAME + ".bin")).write_bytes(b"x" * 99)
+    assert not refuses("--top", "0", "--dev", "--save", str(t / "dev.json"))
+    assert json.loads((t / "dev.json").read_text()) == {"image_bytes": 99, "bss_bytes": 0x1C00}
 print("PASS: size.py reads .bss from a made-up map and refuses bad arguments")

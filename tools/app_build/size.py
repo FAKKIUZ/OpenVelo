@@ -4,7 +4,8 @@
 PC only: reads build/app/b/openvelo_cc700pro.map and .bin, writes nothing (except --save), touches no device.
 Run tools/app_build/run.sh first.
 
-    size.py [--top N] [--save FILE] [--base FILE]     --save keeps the numbers, --base prints the difference to them
+    size.py [--top N] [--save FILE] [--base FILE] [--dev]   --save keeps the numbers, --base prints the difference to them;
+                                                            --dev reads the DEV=1 build (build/app-dev) instead
 Numbers are MEASURED-BUILD (link time); free heap at run time is [HW]. The .bss total sums input sections, so it is
 about 0.5% below the figure of `idf.py size` (76,677 vs 77,056 B on 2026-12-18): compare runs of this script with each other.
 """
@@ -15,6 +16,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 B = os.path.join(ROOT, "build/app/b")
+B_DEV = os.path.join(ROOT, "build/app-dev/b")
 NAME = "openvelo_cc700pro"
 
 
@@ -39,7 +41,7 @@ def bss_symbols(map_text):
 
 
 def main(argv):
-    top, save, base, i = 10, None, None, 0
+    top, save, base, dev, i = 10, None, None, False, 0
     while i < len(argv):
         if argv[i] == "--top" and i + 1 < len(argv):
             if not argv[i + 1].isdigit():
@@ -47,14 +49,17 @@ def main(argv):
             top = int(argv[i + 1]); i += 2
         elif argv[i] == "--save" and i + 1 < len(argv):
             save = argv[i + 1]; i += 2
+        elif argv[i] == "--dev":
+            dev = True; i += 1
         elif argv[i] == "--base" and i + 1 < len(argv):
             base = argv[i + 1]; i += 2
         else:
             sys.exit(__doc__)
+    build = B_DEV if dev else B
     try:
-        with open(os.path.join(B, NAME + ".map"), encoding="utf-8", errors="replace") as f:
+        with open(os.path.join(build, NAME + ".map"), encoding="utf-8", errors="replace") as f:
             syms = bss_symbols(f.read())
-        image = os.path.getsize(os.path.join(B, NAME + ".bin"))
+        image = os.path.getsize(os.path.join(build, NAME + ".bin"))
     except OSError as e:
         sys.exit("error: %s (run tools/app_build/run.sh first)" % e)
     if not syms:

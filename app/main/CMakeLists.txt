@@ -17,6 +17,11 @@ idf_component_register(
 idf_component_get_property(lvgl_lib lvgl COMPONENT_LIB)
 target_link_libraries(${lvgl_lib} PRIVATE ${COMPONENT_LIB})
 
+# Development build (tools/app_build/run.sh, DEV=1): the developer console and the screen copy for `shot`. Never in a release.
+if(OV_DEV)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE OV_DEVCON=1 OV_SCREEN_MIRROR=1)
+endif()
+
 # The map reader and rasteriser are the hot loops of a map render: -O2 there
 # (the rest of the firmware stays -Os).
 set_source_files_properties(mapfile.c mapview.c PROPERTIES COMPILE_OPTIONS "-O2")
