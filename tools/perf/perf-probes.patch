@@ -18,20 +18,70 @@ index c9fa608..017684b 100644
          ESP_LOGI(TAG, "heap internal free %u (lowest %u, largest block %u)  psram free %u",
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+diff --git a/app/main/mapfile.c b/app/main/mapfile.c
+index a58e234..58a95ba 100644
+--- a/app/main/mapfile.c
++++ b/app/main/mapfile.c
+@@ -8,6 +8,7 @@
+ #include <math.h>
+ #include <unistd.h>
+ #include "esp_log.h"
++#include "esp_timer.h"   /* PERF probe */
+ #ifdef ESP_PLATFORM
+ #include "esp_heap_caps.h"
+ #endif
+@@ -99,13 +100,17 @@ typedef struct {
+     bool err;
+ } rd_t;
+ 
++int64_t mapfile_perf_io_us;   /* PERF probe: time spent in read() for tile data */
++
+ static bool rd_fill(rd_t *r)
+ {
+     if (r->left == 0) return false;
+     size_t want = r->cap - r->skew;
+     r->skew = 0;
+     if (want > r->left) want = (size_t)r->left;
++    int64_t perf_t = esp_timer_get_time();
+     ssize_t got = read(r->fd, r->buf, want);
++    mapfile_perf_io_us += esp_timer_get_time() - perf_t;
+     if (got <= 0) { r->err = true; return false; }
+     r->left -= got;
+     r->pos = 0;
 diff --git a/app/main/mapview.c b/app/main/mapview.c
-index 5124eea..7cb4db5 100644
+index 5124eea..e2a2cf9 100644
 --- a/app/main/mapview.c
 +++ b/app/main/mapview.c
-@@ -903,7 +903,7 @@ static int render_map(map_t *map, double lat, double lon, uint8_t zoom, uint32_t
+@@ -843,6 +843,8 @@ static void poi_cb(int32_t lat, int32_t lon, const uint16_t *tags, int ntags, co
+ }
+ 
+ /* Renders one map around (lat, lon) into s_back. Returns the number of base tiles read. */
++extern int64_t mapfile_perf_io_us;   /* PERF probe, mapfile.c */
++
+ static int render_map(map_t *map, double lat, double lon, uint8_t zoom, uint32_t layers)
+ {
+     map_apply_layers(map, layers);
+@@ -873,6 +875,7 @@ static int render_map(map_t *map, double lat, double lon, uint8_t zoom, uint32_t
+     if (ty0 < 0) ty0 = 0;
+     int tiles = 0;
+     map->mf.ways = map->mf.skipped = map->mf.filtered = 0;
++    mapfile_perf_io_us = 0;   /* PERF probe */
+     int64_t t0 = esp_timer_get_time();
+ 
+     for (double ty = ty0; ty <= ty1; ty++) {
+@@ -903,9 +906,9 @@ static int render_map(map_t *map, double lat, double lon, uint8_t zoom, uint32_t
          }
      }
      int64_t t1 = esp_timer_get_time();
 -    ESP_LOGD(TAG, "%s z%u: %d tiles, %lu ways, %lu pts: read %d ms, draw %d ms (fill %d)", map->name, zoom, tiles,
-+    ESP_LOGI(TAG, "PERF %s z%u: %d tiles, %lu ways, %lu pts: read %d ms, draw %d ms (fill %d)", map->name, zoom, tiles,
++    ESP_LOGI(TAG, "PERF %s z%u: %d tiles, %lu ways, %lu pts: read %d ms (io %d), draw %d ms (fill %d)", map->name, zoom, tiles,
               (unsigned long)map->mf.ways, (unsigned long)r.points, (int)((t1 - t0 - r.t_draw) / 1000),
-              (int)(r.t_draw / 1000), (int)(r.t_fill / 1000));
+-             (int)(r.t_draw / 1000), (int)(r.t_fill / 1000));
++             (int)(mapfile_perf_io_us / 1000), (int)(r.t_draw / 1000), (int)(r.t_fill / 1000));
      return tiles;
-@@ -1249,10 +1249,13 @@ static void refresh_cb(lv_timer_t *t)
+ }
+ 
+@@ -1249,10 +1252,13 @@ static void refresh_cb(lv_timer_t *t)
      /* A render holds s_mtx for its whole length: waiting for it here froze the interface
       * (37-121 ms measured on the device). These two do not wait; if the mutex is taken they
       * try again on the next tick (500 ms). */
@@ -45,6 +95,17 @@ index 5124eea..7cb4db5 100644
      if (!s_visible || !s_task || s_busy) return;
      xSemaphoreTake(s_mtx, portMAX_DELAY);
      bool need = s_have_pos && (!s_shown || s_shown_zoom != s_zoom || s_shown_dark != (theme_current() == THEME_DARK)
+@@ -1342,7 +1348,10 @@ static void pan_cb(lv_event_t *e)
+     lv_point_t v;
+     lv_indev_get_vect(lv_indev_active(), &v);
+     if (!v.x && !v.y) return;
++    int64_t perf_t0 = esp_timer_get_time();   /* PERF probe: wait on s_mtx while dragging */
+     xSemaphoreTake(s_mtx, portMAX_DELAY);
++    int perf_ms = (int)((esp_timer_get_time() - perf_t0) / 1000);
++    if (perf_ms > 20) ESP_LOGI(TAG, "PERF pan_cb wait %d ms%s", perf_ms, s_busy ? " (render busy)" : "");
+     if (s_have_pos) {
+         double mpp = 40075016.686 * cos(s_lat * M_PI / 180.0) / (256.0 * ldexp(1.0, s_zoom));
+         double th = s_heading_up ? s_heading * M_PI / 180.0 : 0;
 diff --git a/app/main/ui_port.c b/app/main/ui_port.c
 index ee70190..f6fb43b 100644
 --- a/app/main/ui_port.c
