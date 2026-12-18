@@ -1,0 +1,72 @@
+diff --git a/app/main/main.c b/app/main/main.c
+index 5271f7f..678f77a 100644
+--- a/app/main/main.c
++++ b/app/main/main.c
+@@ -396,6 +396,15 @@ static void on_gps(const gps_fix_t *fix, void *ctx)
+                  fix->valid ? "FIX" : "nofix", fix->fix_quality, fix->sats_used, fix->sats_in_view, fix->hdop,
+                  fix->lat, fix->lon, fix->alt_m, fix->speed_kmh, fix->hh, fix->mm, fix->ss,
+                  (unsigned long)fix->sentences, (unsigned long)fix->bad_checksum);
++        {   /* PERF probe: stack still free (bytes) per named task, 0 = task not running */
++            static const char *const names[] = {"lvgl", "mapview", "ov_back", "ov_nav", "gps", "nrf_link"};
++            char sb[96]; int n = 0;
++            for (unsigned i = 0; i < sizeof names / sizeof *names; i++) {
++                TaskHandle_t h = xTaskGetHandle(names[i]);
++                n += snprintf(sb + n, sizeof sb - n, " %s=%u", names[i], h ? (unsigned)uxTaskGetStackHighWaterMark(h) : 0u);
++            }
++            ESP_LOGI(TAG, "PERF stack free:%s main=%u", sb, (unsigned)uxTaskGetStackHighWaterMark(NULL));
++        }
+         ESP_LOGI(TAG, "heap internal free %u (lowest %u, largest block %u)  psram free %u",
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+diff --git a/app/main/mapview.c b/app/main/mapview.c
+index 186b30c..9a29d77 100644
+--- a/app/main/mapview.c
++++ b/app/main/mapview.c
+@@ -903,7 +903,7 @@ static int render_map(map_t *map, double lat, double lon, uint8_t zoom, uint32_t
+         }
+     }
+     int64_t t1 = esp_timer_get_time();
+-    ESP_LOGD(TAG, "%s z%u: %d tiles, %lu ways, %lu pts: read %d ms, draw %d ms (fill %d)", map->name, zoom, tiles,
++    ESP_LOGI(TAG, "PERF %s z%u: %d tiles, %lu ways, %lu pts: read %d ms, draw %d ms (fill %d)", map->name, zoom, tiles,
+              (unsigned long)map->mf.ways, (unsigned long)r.points, (int)((t1 - t0 - r.t_draw) / 1000),
+              (int)(r.t_draw / 1000), (int)(r.t_fill / 1000));
+     return tiles;
+@@ -1242,10 +1242,13 @@ static void sync_map_btns(void);
+ /* Re-render when the centre drifted or the zoom changed (LVGL task). */
+ static void refresh_cb(lv_timer_t *t)
+ {
++    int64_t perf_t0 = esp_timer_get_time();   /* PERF probe: wait on s_mtx before the s_busy test */
+     off_map_show();
+     sync_recenter_btn();
+     sync_route_btn();
+     sync_map_btns();
++    int perf_ms = (int)((esp_timer_get_time() - perf_t0) / 1000);
++    if (perf_ms > 20) ESP_LOGI(TAG, "PERF refresh_cb pre-lock %d ms%s", perf_ms, s_busy ? " (render busy)" : "");
+     if (!s_visible || !s_task || s_busy) return;
+     xSemaphoreTake(s_mtx, portMAX_DELAY);
+     bool need = s_have_pos && (!s_shown || s_shown_zoom != s_zoom || s_shown_dark != (theme_current() == THEME_DARK)
+diff --git a/app/main/ui_port.c b/app/main/ui_port.c
+index ee70190..f6fb43b 100644
+--- a/app/main/ui_port.c
++++ b/app/main/ui_port.c
+@@ -143,8 +143,20 @@ static void lvgl_task(void *arg)
+ {
+     for (;;) {
+         ui_lock();
++        int64_t perf_t0 = esp_timer_get_time();   /* PERF probe */
+         uint32_t wait_ms = lv_timer_handler();
++        int perf_ms = (int)((esp_timer_get_time() - perf_t0) / 1000);
+         ui_unlock();
++        {   /* PERF probe: slowest lv_timer_handler and count above 30 ms, logged every 5 s */
++            static int perf_max, perf_slow;
++            static int64_t perf_log;
++            if (perf_ms > perf_max) perf_max = perf_ms;
++            if (perf_ms > 30) perf_slow++;
++            if (perf_t0 - perf_log > 5000000) {
++                if (perf_slow) ESP_LOGI(TAG, "PERF lvgl handler max %d ms, %d over 30 ms", perf_max, perf_slow);
++                perf_log = perf_t0; perf_max = 0; perf_slow = 0;
++            }
++        }
+         if (wait_ms > 50) wait_ms = 50;
+         if (wait_ms < 1) wait_ms = 1;
+         vTaskDelay(pdMS_TO_TICKS(wait_ms));
