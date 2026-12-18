@@ -1221,10 +1221,14 @@ static void off_box_tap_cb(lv_event_t *e)
     lv_obj_add_flag(s_offbox, LV_OBJ_FLAG_HIDDEN);
 }
 
-static void off_map_show(void)
+static bool off_map_calc(TickType_t wait, bool *off);
+
+/* wait: how long to wait for s_mtx; if it does not come the box stays as it is until the next call */
+static void off_map_show(TickType_t wait)
 {
     if (!s_offbox) return;
-    bool off = s_attached && mapview_off_map();
+    bool off = false;
+    if (s_attached && !off_map_calc(wait, &off)) return;
     if (!off) s_off_closed = false;
     lv_obj_set_hidden(s_offbox, !off || s_off_closed);
     if (!off) return;
@@ -1242,7 +1246,10 @@ static void sync_map_btns(void);
 /* Re-render when the centre drifted or the zoom changed (LVGL task). */
 static void refresh_cb(lv_timer_t *t)
 {
-    off_map_show();
+    /* A render holds s_mtx for its whole length: waiting for it here froze the interface
+     * (37-121 ms measured on the device). These two do not wait; if the mutex is taken they
+     * try again on the next tick (500 ms). */
+    off_map_show(0);
     sync_recenter_btn();
     sync_route_btn();
     sync_map_btns();
@@ -1402,7 +1409,7 @@ static void sync_route_btn(void)
 static void sync_recenter_btn(void)
 {
     if (!s_btn_recenter) return;
-    xSemaphoreTake(s_mtx, portMAX_DELAY);
+    if (xSemaphoreTake(s_mtx, 0) != pdTRUE) { sign_place(); return; }   /* a render runs: next tick */
     bool panned = s_panned;
     xSemaphoreGive(s_mtx);
     lv_obj_set_hidden(s_btn_recenter, !(panned && s_attached));
@@ -1684,7 +1691,7 @@ void mapview_attach(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h
     s_shown = false;
     s_compass_cy = compass_cy();
     place_widgets();
-    off_map_show();
+    off_map_show(portMAX_DELAY);
     mapview_set_visible(true);
 }
 
@@ -1872,14 +1879,23 @@ void mapview_set_position(double lat, double lon, bool valid)
     xSemaphoreGive(s_mtx);
 }
 
+/* false if s_mtx did not come within wait (*off untouched) */
+static bool off_map_calc(TickType_t wait, bool *off)
+{
+    if (!s_mtx) { *off = false; return true; }
+    if (xSemaphoreTake(s_mtx, wait) != pdTRUE) return false;
+    bool o = s_have_pos && s_nmaps > 0;
+    for (int i = 0; o && i < s_nmaps; i++)
+        if (mapfile_contains(&s_maps[i].mf, (int32_t)(s_gps_lat * 1e6), (int32_t)(s_gps_lon * 1e6))) o = false;
+    xSemaphoreGive(s_mtx);
+    *off = o;
+    return true;
+}
+
 bool mapview_off_map(void)
 {
-    if (!s_mtx) return false;
-    xSemaphoreTake(s_mtx, portMAX_DELAY);
-    bool off = s_have_pos && s_nmaps > 0;
-    for (int i = 0; off && i < s_nmaps; i++)
-        if (mapfile_contains(&s_maps[i].mf, (int32_t)(s_gps_lat * 1e6), (int32_t)(s_gps_lon * 1e6))) off = false;
-    xSemaphoreGive(s_mtx);
+    bool off = false;
+    off_map_calc(portMAX_DELAY, &off);
     return off;
 }
 
