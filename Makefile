@@ -31,8 +31,8 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: route-test test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test
+.PHONY: route-test size-test test sim check san policy gen gen-check tsan fw-build budget clean
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test size-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -62,6 +62,9 @@ $(BUILD)/test_ov_recover: test/app/test_ov_recover.c app/main/ov_recover.c app/m
 
 recover-test: $(BUILD)/test_ov_recover
 	$(BUILD)/test_ov_recover
+
+size-test:
+	python3 -B -I test/app/test_size_tool.py
 
 back-test: $(BUILD)/test_ov_back
 	$(BUILD)/test_ov_back
