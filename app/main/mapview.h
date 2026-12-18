@@ -48,6 +48,13 @@ void mapview_compass_low(bool low);   /* openvelo: out of the way of the turn ca
 /* openvelo: roads around a position, from the map files (reads the card: not from the UI).
  * False when no map covers it. */
 bool mapview_arms(double lat, double lon, ov_arms_t *arms);
+typedef void (*mapview_snap_cb_t)(void *ctx, bool ok);
+/* A still picture of the map around a track (box in zoom 20 pixels) for a detail page: w x h pixels, RGB565, into out.
+ * Drawn by the map task when it can; done(ctx, ok) follows, with the interface lock held (ok false: no map there).
+ * A newer request replaces one that has not started. False: not possible now, no callback will come.
+ * out and ctx must stay valid until done runs; there is no cancel, so done checks that its page still exists. */
+bool mapview_snapshot(int32_t x0, int32_t x1, int32_t y0, int32_t y1, int w, int h, uint16_t *out,
+                      mapview_snap_cb_t done, void *ctx);
 uint8_t mapview_zoom(void);
 /* Called at ~1 Hz with wheel-sensor speed preferred over a fresh GPS speed. */
 void mapview_update_speed(float speed_kmh, bool valid);

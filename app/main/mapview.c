@@ -41,6 +41,7 @@
 #include "ui_fonts.h"
 #include "map_zoom.h"
 #include "mapnames.h"
+#include "ov_fit.h"
 
 static const char *TAG = "mapview";
 
@@ -50,6 +51,9 @@ static const char *TAG = "mapview";
 #define ZOOM_MIN     MAP_ZOOM_MIN
 #define ZOOM_MAX     MAP_ZOOM_MAX
 #define ZOOM_DEFAULT MAP_ZOOM_NORMAL
+#define SNAP_MARGIN   12   /* free pixels around the track in a snapshot */
+#define SNAP_ZOOM_MIN 8
+#define SNAP_ZOOM_MAX 17
 #define MOVE_PX      12          /* re-render once the position moved this far */
 #define REFRESH_MS   500
 #define TRAIL_REFRESH_MS 5000    /* new trail points alone re-render at most this often */
@@ -253,6 +257,12 @@ static lv_obj_t *s_canvas, *s_nomap, *s_offbox;   /* s_offbox: "Mappa non dispon
 static lv_timer_t *s_timer;
 static TaskHandle_t s_task;
 static SemaphoreHandle_t s_mtx;       /* maps open/close vs. render, position updates */
+/* A still picture of a track for a detail page (mapview_snapshot): one job waits, a newer request replaces it.
+ * s_job_mtx only guards the slot (short), never the render, so the interface does not wait on s_mtx. */
+typedef struct { int32_t x0, x1, y0, y1; int w, h; uint16_t *out; mapview_snap_cb_t done; void *ctx; } snap_job_t;
+static SemaphoreHandle_t s_job_mtx;
+static snap_job_t s_job;
+static bool s_job_pending;
 static bool s_visible;
 
 /* Heading-up view. The heading is the course between GPS positions at least
@@ -1124,11 +1134,57 @@ static bool dragged_from(double lat, double lon)
     return far;
 }
 
+/* Draws the job's picture (the map only: no route, no arrow) with the view of the live map swapped for it. */
+static void snapshot_run(const snap_job_t *j)
+{
+    xSemaphoreTake(s_mtx, portMAX_DELAY);
+    int32_t sw = s_w, sh = s_h;
+    bool sdark = s_dark;
+    s_busy = true;
+    s_w = j->w;
+    s_h = j->h;
+    s_dark = theme_current() == THEME_DARK;
+    double cx, cy;
+    uint8_t zoom = ov_fit_view(j->x0, j->x1, j->y0, j->y1, j->w, j->h, SNAP_MARGIN, SNAP_ZOOM_MIN, SNAP_ZOOM_MAX, &cx, &cy);
+    double lat = mapfile_py_to_lat(cy, 20), lon = mapfile_px_to_lon(cx, 20);
+    rotate_view(0);
+    pick_maps(lat, lon);
+    uint32_t layers = (stored_layers() | LAYERS_ALWAYS) & ~LAYERS_NEVER;
+    uint16_t bg = s_dark ? k_bg_dark : k_bg_light;
+    for (int32_t i = 0; i < j->w * j->h; i++) s_back[i] = bg;
+    memset(s_prio, 0, (size_t)j->w * j->h);
+    mapnames_reset(j->w, j->h);
+    int tiles = 0;
+    for (int i = 0; i < s_nmaps; i++) tiles += render_map(&s_maps[i], lat, lon, zoom, layers);
+    mapnames_draw(s_back, s_prio, P_ROUTE_CASING, s_dark ? RGB(0xe8, 0xe8, 0xe8) : RGB(0x22, 0x22, 0x22), bg);
+    bool ok = tiles > 0;
+    if (ok) memcpy(j->out, s_back, (size_t)j->w * j->h * 2);
+    s_w = sw;   /* mapview_attach waits for s_mtx to change them, so nobody did meanwhile */
+    s_h = sh;
+    s_dark = sdark;
+    s_shown = false;   /* the buffers hold the snapshot: the live map draws again */
+    s_busy = false;
+    xSemaphoreGive(s_mtx);
+    ui_lock();
+    j->done(j->ctx, ok);
+    ui_unlock();
+}
+
 static void render_task(void *arg)
 {
+    snap_job_t job;
+    bool have_job;
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 again:
+        have_job = false;
+        xSemaphoreTake(s_job_mtx, portMAX_DELAY);
+        if (s_job_pending) { job = s_job; s_job_pending = false; have_job = true; }
+        xSemaphoreGive(s_job_mtx);
+        if (have_job) {
+            snapshot_run(&job);
+            if (!s_visible) continue;
+        }
         xSemaphoreTake(s_mtx, portMAX_DELAY);
         if (!s_have_pos || !s_back || (!s_nmaps && !route_loaded())) { xSemaphoreGive(s_mtx); continue; }
         s_busy = true;
@@ -1642,6 +1698,7 @@ lv_obj_t *mapview_create(lv_obj_t *parent, int32_t y, int32_t w, int32_t h)
     mapview_detach();   /* hidden until a page cell takes it (mapview_attach) */
 
     if (!s_mtx) s_mtx = xSemaphoreCreateMutex();
+    if (!s_job_mtx) s_job_mtx = xSemaphoreCreateMutex();
     if (!s_task) {
         xTaskCreate(render_task, "mapview", 8192, NULL, 2, &s_task);
     }
@@ -1678,8 +1735,10 @@ void mapview_attach(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h
     bool keep = s_shown && w == s_w && h == s_h && s_shown_dark == dark;
     s_x = x;
     s_y = y;
+    xSemaphoreTake(s_mtx, portMAX_DELAY);   /* a snapshot in progress has the size for itself */
     s_w = w;
     s_h = h;
+    xSemaphoreGive(s_mtx);
     uint16_t bg = dark ? k_bg_dark : k_bg_light;
     if (!keep)
         for (int32_t i = 0; i < w * h; i++) s_front[i] = bg;
@@ -1920,6 +1979,21 @@ void mapview_set_override(double lat, double lon, bool on)
     s_shown = false;   /* force a render */
     xSemaphoreGive(s_mtx);
     if (s_visible && s_task) xTaskNotifyGive(s_task);
+}
+
+/* The track box x0..x1, y0..y1 (zoom 20 pixels) as a w x h picture of the map in out (RGB565, PSRAM or any buffer
+ * that stays until done is called). done runs in the render task with the interface lock held. False: not possible. */
+bool mapview_snapshot(int32_t x0, int32_t x1, int32_t y0, int32_t y1, int w, int h, uint16_t *out,
+                      mapview_snap_cb_t done, void *ctx)
+{
+    if (!s_mtx || !s_job_mtx || !s_task || !s_back || !s_prio || !s_nmaps || !out || !done) return false;
+    if (w < 1 || h < 1 || w > s_max_w || h > s_max_h) return false;
+    xSemaphoreTake(s_job_mtx, portMAX_DELAY);
+    s_job = (snap_job_t){ x0, x1, y0, y1, w, h, out, done, ctx };
+    s_job_pending = true;
+    xSemaphoreGive(s_job_mtx);
+    xTaskNotifyGive(s_task);
+    return true;
 }
 
 const char *mapview_status(void) { return s_status; }
