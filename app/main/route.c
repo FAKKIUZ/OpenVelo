@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/route.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (elevation kept per point); see UPSTREAM.md. */
+ * Modified by openvelo (elevation kept per point, scan in slices); see UPSTREAM.md. */
 /* GPX route loader, see route.h. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -309,19 +309,22 @@ esp_err_t route_scan(const char *name, size_t max_points, route_info_t *info)
     return ESP_OK;
 }
 
-/* A GPX scan done in slices, so the interface task can give a few KB per tick instead of the whole file at once.
- * The same scan() and finish_info() as route_scan: the result is the same. */
+/* A scan done in slices, so the interface task can give a few KB per tick instead of the whole file at once.
+ * The same scan() / fitread and finish_info() as route_scan: the result is the same. */
 struct route_scan {
     build_t b;
-    FILE *f;
+    FILE *f;                /* GPX */
     char *buf;
     size_t len;
+    fitread_t *fr;          /* FIT: the read in progress (released by fitread_step when it ends) */
+    fit_summary_t fsum;
     char name[ROUTE_NAME_MAX];
 };
 
 static void scan_free(route_scan_t *s)
 {
     if (s->f) fclose(s->f);
+    fitread_cancel(s->fr);
     free(s->buf);
     free(s->b.x); free(s->b.y); free(s->b.cum); free(s->b.ele);
     free(s);
@@ -329,21 +332,35 @@ static void scan_free(route_scan_t *s)
 
 route_scan_t *route_scan_begin(const char *name, size_t max_points)
 {
-    if (route_is_fit(name)) return NULL;
     route_scan_t *s = calloc(1, sizeof *s);
     if (!s) return NULL;
     char path[ROUTE_PATH_MAX];
     route_path(name, path, sizeof path);
     s->b.stride = 1;
-    s->f = fopen(path, "rb");
-    s->buf = heap_caps_malloc(CHUNK + CARRY, MALLOC_CAP_SPIRAM);
-    if (!s->f || !s->buf || !alloc_points(&s->b, max_points, true)) { scan_free(s); return NULL; }
+    if (route_is_fit(name)) {
+        if (!alloc_points(&s->b, max_points, true) ||
+            fitread_begin(path, fit_record_cb, &s->b, &s->fsum, &s->fr) != ESP_OK) { scan_free(s); return NULL; }
+    } else {
+        s->f = fopen(path, "rb");
+        s->buf = heap_caps_malloc(CHUNK + CARRY, MALLOC_CAP_SPIRAM);
+        if (!s->f || !s->buf || !alloc_points(&s->b, max_points, true)) { scan_free(s); return NULL; }
+    }
     strncpy(s->name, name, sizeof s->name - 1);
     return s;
 }
 
 int route_scan_step(route_scan_t *s, size_t max_bytes, route_info_t *info)
 {
+    if (s->fr) {   /* a FIT ride: it may have no positions (indoor ride), that is not an error */
+        if (fitread_step(s->fr, max_bytes) == FITREAD_MORE) return ROUTE_SCAN_MORE;
+        s->fr = NULL;   /* released by fitread_step */
+        memset(info, 0, sizeof *info);
+        info->is_fit = true;
+        info->fit = s->fsum;
+        finish_info(s->name, &s->b, info);
+        scan_free(s);
+        return ESP_OK;
+    }
     for (size_t done = 0; done == 0 || done < max_bytes; done += CHUNK) {   /* at least one block, so max_bytes 0 still advances */
         size_t got = fread(s->buf + s->len, 1, CHUNK, s->f);
         if (got) {

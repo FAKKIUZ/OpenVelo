@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/fitread.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (sport name read, read in slices: fitread_begin/step/cancel); see UPSTREAM.md. */
 /* FIT activity reader, see fitread.h. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -430,67 +430,109 @@ static FILE *open_zip(FILE *f, uint8_t **mem)
     return m;
 }
 
-/* Walks a FIT stream (file header first) and fills the summary. */
-static esp_err_t parse_stream(reader_t *r, FILE *f, long size, const char *path)
+/* The file header of a FIT stream; `*end` is the offset where the messages stop. */
+static esp_err_t stream_header(reader_t *r, long size, const char *path, long *end)
 {
-    esp_err_t err = ESP_OK;
     uint8_t h[14];
     if (!rd(r, h, 12) || (h[0] != 12 && h[0] != 14) || memcmp(h + 8, ".FIT", 4) != 0) {
         ESP_LOGW(TAG, "%s: not a FIT file", path);
-        err = ESP_ERR_INVALID_ARG;
-    } else {
-        if (h[0] == 14) rd(r, h + 12, 2);
-        uint32_t data = h[4] | (h[5] << 8) | (h[6] << 16) | ((uint32_t)h[7] << 24);
-        /* the vendor writes 0 here (and no CRC): take the file size instead */
-        long end = data ? (long)h[0] + (long)data : size;
-        if (end > size) end = size;
-        while (ftell(f) < end) {
-            uint8_t hdr;
-            if (!rd(r, &hdr, 1)) break;
-            bool ok = (hdr & 0xC0) == 0x40 ? read_definition(r, hdr) : read_data(r, hdr);
-            if (!ok) {
-                ESP_LOGD(TAG, "%s: stopped at %ld", path, ftell(f));
-                break;
-            }
-        }
-        if (r->sum) summary_finish(r->sum, &r->d, &r->lap);
+        return ESP_ERR_INVALID_ARG;
     }
-    return err;
+    if (h[0] == 14) rd(r, h + 12, 2);
+    uint32_t data = h[4] | (h[5] << 8) | (h[6] << 16) | ((uint32_t)h[7] << 24);
+    /* the vendor writes 0 here (and no CRC): take the file size instead */
+    long e = data ? (long)h[0] + (long)data : size;
+    *end = e > size ? size : e;
+    return ESP_OK;
 }
 
-esp_err_t fitread_file(const char *path, fitread_record_cb cb, void *ctx, fit_summary_t *sum)
+/* Walks the messages up to `end`, about `max_bytes` of them (at least one, so max_bytes 0 still advances).
+ * True when the walk is over (end reached, or a byte it cannot make sense of), false when max_bytes stopped it. */
+static bool stream_walk(reader_t *r, long end, size_t max_bytes)
 {
+    long start = ftell(r->f);
+    for (long pos = start; pos < end; pos = ftell(r->f)) {
+        if (pos > start && (size_t)(pos - start) >= max_bytes) return false;
+        uint8_t hdr;
+        if (!rd(r, &hdr, 1)) break;
+        bool ok = (hdr & 0xC0) == 0x40 ? read_definition(r, hdr) : read_data(r, hdr);
+        if (!ok) {
+            ESP_LOGD(TAG, "stopped at %ld", ftell(r->f));
+            break;
+        }
+    }
+    return true;
+}
+
+/* Walks a FIT stream (file header first) and fills the summary. */
+static esp_err_t parse_stream(reader_t *r, FILE *f, long size, const char *path)
+{
+    (void)f;
+    long end;
+    esp_err_t err = stream_header(r, size, path, &end);
+    if (err != ESP_OK) return err;
+    stream_walk(r, end, SIZE_MAX);
+    if (r->sum) summary_finish(r->sum, &r->d, &r->lap);
+    return ESP_OK;
+}
+
+/* A read in progress: fitread_begin() opens the file and checks the header, fitread_step() walks the messages. The
+ * reader state (definitions, running totals) lives in `r`, so a walk can stop after any message and go on later. */
+struct fitread {
+    reader_t *r;
+    FILE *f;
+    char *iobuf;         /* stdio buffer of `f` (NULL for a vendor file, which is unpacked in memory) */
+    uint8_t *zmem;       /* the unpacked vendor file */
+    long end;            /* offset where the messages stop */
+};
+
+static void fitread_free(fitread_t *s)
+{
+    if (s->f) fclose(s->f);
+    free(s->iobuf);
+    heap_caps_free(s->zmem);
+    free(s->r);
+    free(s);
+}
+
+esp_err_t fitread_begin(const char *path, fitread_record_cb cb, void *ctx, fit_summary_t *sum, fitread_t **out)
+{
+    *out = NULL;
     FILE *f = fopen(path, "rb");
     if (!f) {
         ESP_LOGW(TAG, "cannot open %s", path);
         return ESP_ERR_NOT_FOUND;
     }
+    fitread_t *s = calloc(1, sizeof *s);
     reader_t *r = calloc(1, sizeof *r);
     char *iobuf = malloc(IO_BUF);
-    if (!r || !iobuf) {
-        free(r); free(iobuf); fclose(f);
+    if (!s || !r || !iobuf) {
+        free(s); free(r); free(iobuf); fclose(f);
         return ESP_ERR_NO_MEM;
     }
     setvbuf(f, iobuf, _IOFBF, IO_BUF);
+    s->r = r;
+    s->f = f;
+    s->iobuf = iobuf;
     r->f = f;
     r->cb = cb;
     r->ctx = ctx;
     r->sum = sum;
     if (sum) summary_init(sum);
 
-    esp_err_t err = ESP_OK;
-    uint8_t h[4];
+    uint8_t h[14];
     struct stat st;
     long size = fstat(fileno(f), &st) == 0 ? (long)st.st_size : 0;
-    uint8_t *zmem = NULL;
     if (fread(h, 1, 4, f) == 4 && memcmp(h, ".ZIP", 4) == 0) {   /* the vendor's compressed file */
         rewind(f);
-        FILE *m = open_zip(f, &zmem);
+        FILE *m = open_zip(f, &s->zmem);
         fclose(f);
         free(iobuf);
-        iobuf = NULL;
-        if (!m) { free(r); return ESP_ERR_INVALID_ARG; }
+        s->f = NULL;
+        s->iobuf = NULL;
+        if (!m) { fitread_free(s); return ESP_ERR_INVALID_ARG; }
         f = m;
+        s->f = f;
         r->f = f;
         fseek(f, 0, SEEK_END);
         size = ftell(f);
@@ -498,12 +540,36 @@ esp_err_t fitread_file(const char *path, fitread_record_cb cb, void *ctx, fit_su
     } else {
         rewind(f);
     }
-    err = parse_stream(r, f, size, path);
-    fclose(f);
-    free(iobuf);
-    heap_caps_free(zmem);
-    free(r);
-    return err;
+
+    esp_err_t err = stream_header(r, size, path, &s->end);
+    if (err != ESP_OK) {
+        fitread_free(s);
+        return err;
+    }
+    *out = s;
+    return ESP_OK;
+}
+
+int fitread_step(fitread_t *s, size_t max_bytes)
+{
+    if (!stream_walk(s->r, s->end, max_bytes)) return FITREAD_MORE;
+    if (s->r->sum) summary_finish(s->r->sum, &s->r->d, &s->r->lap);
+    fitread_free(s);
+    return ESP_OK;
+}
+
+void fitread_cancel(fitread_t *s)
+{
+    if (s) fitread_free(s);
+}
+
+esp_err_t fitread_file(const char *path, fitread_record_cb cb, void *ctx, fit_summary_t *sum)
+{
+    fitread_t *s;
+    esp_err_t err = fitread_begin(path, cb, ctx, sum, &s);
+    if (err != ESP_OK) return err;
+    fitread_step(s, SIZE_MAX);
+    return ESP_OK;
 }
 
 /* Fast summary of a vendor file: the session and lap messages sit in the last 300 bytes, the sport name in
