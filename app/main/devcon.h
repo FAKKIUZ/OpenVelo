@@ -5,7 +5,8 @@
 #include <stdint.h>
 #include "esp_err.h"
 
-/* Developer console on the USB-Serial-JTAG port (the normal log console).
+/* Developer console on the USB-Serial-JTAG port (the normal log console). Compiled only with -DOV_DEVCON; in a
+ * normal build devcon_init and devcon_mirror do nothing.
  * No command writes, renames or deletes files or talks raw to the nRF.
  * Line commands:
  *   key <idx> <evt>   inject a button event (evt 1 click, 4 hold, 5 release)
@@ -22,10 +23,11 @@
  *   di2 <front> <rear> [batt%]      feed a synthetic Shimano Di2 page 0
  *   di2 speeds <ftot> <rtot>        feed a synthetic Di2 page 0x11 (the gear counts)
  *   heap              print free heap
- * tools/devcon.py drives it from the host. */
+ * The host script of the original project (tools/devcon.py) is not in this repository: send the lines and read the replies
+ * on the serial port yourself. */
 
 typedef void (*devcon_key_cb_t)(uint8_t key, uint8_t evt);
 esp_err_t devcon_init(devcon_key_cb_t key_cb);
 
-/* Called by the display flush: keeps a copy of the frame for `shot`. */
+/* Called by the display flush: keeps a copy of the frame for `shot` (only in a build with -DOV_SCREEN_MIRROR). */
 void devcon_mirror(int x1, int y1, int x2, int y2, const void *px);

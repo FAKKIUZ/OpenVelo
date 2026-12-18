@@ -423,7 +423,7 @@ void app_main(void)
     fields_init();
     dbglog_init(config_get()->debug_log);   /* log to the eMMC when enabled (System menu) */
     sun_init();                          /* last GPS position for sunrise / sunset */
-    devcon_init(inject_key);             /* dev console on the USB port; mirrors the screen from the first frame */
+    devcon_init(inject_key);             /* dev console on the USB port: only in a build with -DOV_DEVCON, otherwise nothing */
     ESP_ERROR_CHECK(ui_port_init());
     ui_create();
     ui_set_touch(touch_chip_name());

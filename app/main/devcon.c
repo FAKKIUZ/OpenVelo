@@ -6,7 +6,10 @@
  * can be driven and screenshotted from the host without touching the
  * device. See devcon.h for the commands.
  *
- * The screen copy costs one memcpy per flushed area into PSRAM.
+ * The whole console is compiled only with -DOV_DEVCON (a development build): it costs a 4 KB task stack, USB driver
+ * buffers and static line buffers of internal RAM, and it is a control port nothing in the user interface needs.
+ * The screen copy for `shot` (one memcpy per flushed area, 150 KB of PSRAM) needs -DOV_SCREEN_MIRROR on top;
+ * without it `shot` answers SHOT_ERR.
  */
 #include <stdio.h>
 #include <string.h>
@@ -39,6 +42,8 @@
 #include "theme.h"
 #include "ov_store.h"
 
+#ifdef OV_DEVCON   /* the whole console: a development build only (see the end of the file) */
+
 static const char *TAG = "devcon";
 
 static uint16_t *s_frame;                 /* LCD_H_RES x LCD_V_RES RGB565, PSRAM */
@@ -46,12 +51,16 @@ static devcon_key_cb_t s_key_cb;
 
 void devcon_mirror(int x1, int y1, int x2, int y2, const void *px)
 {
+#ifdef OV_SCREEN_MIRROR
     if (!s_frame) return;
     const uint16_t *src = px;
     int w = x2 - x1;
     for (int y = y1; y < y2; y++, src += w) {
         memcpy(&s_frame[y * LCD_H_RES + x1], src, w * 2);
     }
+#else
+    (void)x1; (void)y1; (void)x2; (void)y2; (void)px;
+#endif
 }
 
 static bool write_all(const char *s, size_t n)
@@ -97,7 +106,7 @@ static bool read_line(char *line, size_t size, uint32_t idle_ms)
 
 static void cmd_shot(void)
 {
-    if (!s_frame) { printf("SHOT_ERR no framebuffer\n"); return; }
+    if (!s_frame) { printf("SHOT_ERR no framebuffer (build without OV_SCREEN_MIRROR)\n"); return; }
     static const char hex[] = "0123456789abcdef";
     static char line[LCD_H_RES * 4 + 3];
     char hdr[32];
@@ -339,8 +348,10 @@ static void devcon_task(void *arg)
 esp_err_t devcon_init(devcon_key_cb_t key_cb)
 {
     s_key_cb = key_cb;
+#ifdef OV_SCREEN_MIRROR
     s_frame = heap_caps_calloc(LCD_H_RES * LCD_V_RES, 2, MALLOC_CAP_SPIRAM);
     if (!s_frame) ESP_LOGW(TAG, "no PSRAM for the screen copy; 'shot' disabled");
+#endif
 
     usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
     cfg.tx_buffer_size = 4096;   /* one hex row per write */
@@ -356,3 +367,18 @@ esp_err_t devcon_init(devcon_key_cb_t key_cb)
     ESP_LOGI(TAG, "ready: key/tap/swipe/spd/shot/ls/get/pos/zoom/nmea/heap");
     return ESP_OK;
 }
+
+#else   /* normal build: no console, no task, no USB driver, no screen copy */
+
+esp_err_t devcon_init(devcon_key_cb_t key_cb)
+{
+    (void)key_cb;
+    return ESP_OK;
+}
+
+void devcon_mirror(int x1, int y1, int x2, int y2, const void *px)
+{
+    (void)x1; (void)y1; (void)x2; (void)y2; (void)px;
+}
+
+#endif

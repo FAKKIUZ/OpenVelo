@@ -34,7 +34,7 @@ static gps_fix_t s_fix;
 static SemaphoreHandle_t s_lock;
 static gps_update_cb_t s_cb;
 static void *s_cb_ctx;
-static volatile bool s_simulated;   /* devcon feeds sentences, UART ignored */
+static volatile bool s_simulated;   /* the dev console (OV_DEVCON builds) feeds sentences, UART ignored */
 
 /* UTC requests are serialized; only gps_task touches the UART/deadline. */
 typedef struct { uint32_t utc; int64_t sent_us; unsigned command; uint8_t record[72]; } time_aid_t;
