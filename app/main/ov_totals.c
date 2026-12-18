@@ -13,9 +13,7 @@
 #include "tracklog.h"
 
 #define MAX_RIDES 256   /* as many as the history looks at */
-#define STEP_MS   120   /* between two files */
-#define SLICE_B   16384 /* of one FIT file per tick: a long ride is not read in one go on the interface task */
-#define SLICE_MS  30    /* between two slices of the same file */
+#define STEP_MS   120
 
 typedef struct {
     char name[24];
@@ -44,57 +42,19 @@ static void show(void)
     ov_home_set_history(s_n);
 }
 
-static fitread_t *s_fr;      /* the recorded ride being read in slices, or NULL */
-static fit_summary_t *s_sum; /* its summary (PSRAM, only while s_fr is set) */
-static int s_fr_i;           /* index in s_ride of the ride being read */
-
-static void take(ride_t *r, const fit_summary_t *sum)
-{
-    if (sum->distance_m > 0) r->metres = sum->distance_m;
-    r->ms = sum->timer_ms ? sum->timer_ms : sum->elapsed_ms;
-}
-
-/* Drops a read in progress (the list is about to change: its index would be wrong). */
-static void read_drop(void)
-{
-    fitread_cancel(s_fr);
-    s_fr = NULL;
-    free(s_sum);
-    s_sum = NULL;
-}
-
 static void step_cb(lv_timer_t *t)
 {
-    if (s_fr) {   /* the next slice of the ride being read */
-        if (fitread_step(s_fr, SLICE_B) == FITREAD_MORE) return;
-        s_fr = NULL;   /* released by fitread_step */
-        ride_t *r = &s_ride[s_fr_i];
-        take(r, s_sum);
-        r->read = true;
-        free(s_sum);
-        s_sum = NULL;
-        lv_timer_set_period(t, STEP_MS);
-        return;
-    }
     for (int i = 0; i < s_n; i++) {
         ride_t *r = &s_ride[i];
         if (r->read) continue;
         char path[300];
         snprintf(path, sizeof path, "%s/%s", r->vendor ? SD_MOUNT_POINT "/FITS/FIT" : TRACKLOG_DIR, r->name);
+        fit_summary_t sum;
         r->metres = 0;
         r->ms = 0;
-        if (r->vendor) {   /* only the end of the file is read: no need for slices */
-            fit_summary_t sum;
-            if (fitread_vendor_summary(path, &sum) == ESP_OK) take(r, &sum);
-        } else {
-            s_sum = malloc(sizeof *s_sum);
-            if (s_sum && fitread_begin(path, NULL, NULL, s_sum, &s_fr) == ESP_OK) {
-                s_fr_i = i;
-                lv_timer_set_period(t, SLICE_MS);
-                return;   /* the first slice comes next tick */
-            }
-            free(s_sum);
-            s_sum = NULL;
+        if ((r->vendor ? fitread_vendor_summary(path, &sum) : fitread_file(path, NULL, NULL, &sum)) == ESP_OK) {
+            if (sum.distance_m > 0) r->metres = sum.distance_m;
+            r->ms = sum.timer_ms ? sum.timer_ms : sum.elapsed_ms;
         }
         r->read = true;
         return;
@@ -133,7 +93,6 @@ void ov_totals_update(void)
 {
     if (!s_ride) s_ride = calloc(MAX_RIDES, sizeof *s_ride);
     if (!s_ride) return;
-    read_drop();   /* the rides are renumbered below; the unfinished one is read again from its start */
     const char *rec = tracklog_active() ? strrchr(tracklog_filename(), '/') : NULL;
     for (int i = 0; i < s_n; i++) s_ride[i].seen = false;
     scan_dir(TRACKLOG_DIR, false, rec);
@@ -142,6 +101,5 @@ void ov_totals_update(void)
     for (int i = 0; i < s_n; i++) if (s_ride[i].seen) s_ride[n++] = s_ride[i];
     s_n = n;
     if (!s_timer) s_timer = lv_timer_create(step_cb, STEP_MS, NULL);
-    lv_timer_set_period(s_timer, STEP_MS);
     lv_timer_resume(s_timer);
 }

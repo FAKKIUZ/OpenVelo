@@ -79,8 +79,7 @@ typedef struct {
 esp_err_t route_scan(const char *name, size_t max_points, route_info_t *info);
 void route_info_free(route_info_t *info);
 
-/* The same summary of a GPX or FIT file, in slices. route_scan_begin returns NULL when the file cannot be opened (or is
- * not a FIT file): use route_scan to get the error. A vendor ".ZIP" FIT is unpacked whole in route_scan_begin.
+/* The same summary of a GPX file, in slices (a FIT file is not supported: route_scan_begin returns NULL, use route_scan).
  * route_scan_step reads about `max_bytes` and returns ROUTE_SCAN_MORE (call again), ESP_OK (done: `info` is filled, free it
  * with route_info_free) or an error. After ESP_OK or an error the scan is released and the pointer is dead. Stop early
  * with route_scan_cancel. */

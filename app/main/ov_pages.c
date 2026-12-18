@@ -1246,7 +1246,7 @@ static void rstat_store(const char *name, const route_info_t *info)
     }
 }
 
-/* A long GPX or FIT file is read a slice per tick, so the interface keeps moving; a failed start is read whole (to get the error). */
+/* A long GPX file is read a slice per tick, so the interface keeps moving; a FIT file or a failed start is read whole. */
 #define SCAN_SLICE_BYTES (16 * 1024)
 #define SCAN_SLICE_MS 30
 static route_scan_t *s_rscan;
@@ -1720,48 +1720,9 @@ static void hist_row_fill(int i, const hstat_t *st)
     lv_obj_set_style_image_recolor(s_hrow[i].icon, dark ? lv_color_hex(0x14181D) : lv_color_white(), 0);
 }
 
-/* A recorded ride is read a slice per tick (like rstat_tick does for a route); the row it belongs to is checked every
- * slice, because the list can change between two ticks. */
-static route_scan_t *s_hscan;
-static hstat_t *s_hslot;
-static int s_hscan_i;
-static uint32_t s_hscan_h;
-
-static void hist_scan_drop(void)
-{
-    route_scan_cancel(s_hscan);
-    s_hscan = NULL;
-}
-
-static void hist_slot_from(hstat_t *slot, const route_info_t *info)
-{
-    slot->dist_m = info->fit.distance_m;
-    slot->time_s = info->fit.timer_ms / 1000;
-    memcpy(slot->act, info->fit.sport_name, sizeof slot->act - 1);
-}
-
 static void hist_tick(lv_timer_t *t)
 {
-    if (s_hscan && (s_hscan_i >= s_nhist || name_hash(s_hist[s_hscan_i].name) != s_hscan_h)) {   /* the list changed */
-        hist_scan_drop();
-        lv_timer_set_period(t, 120);
-    }
-    if (s_hscan) {   /* the next slice of the ride being read */
-        route_info_t info;
-        int r = route_scan_step(s_hscan, SCAN_SLICE_BYTES, &info);
-        if (r == ROUTE_SCAN_MORE) return;
-        s_hscan = NULL;   /* done or failed: the scan is released */
-        if (r == ESP_OK) {
-            hist_slot_from(s_hslot, &info);
-            route_info_free(&info);
-        }
-        s_hslot->h = s_hscan_h;
-        s_hslot->used = true;
-        s_hdirty = true;
-        hist_row_fill(s_hscan_i, s_hslot);
-        lv_timer_set_period(t, 120);
-        return;
-    }
+    (void)t;
     for (int i = 0; i < s_nhist; i++) {
         if (!s_hrow[i].title || hstat_find(s_hist[i].name)) continue;
         hstat_t *slot = NULL;
@@ -1782,14 +1743,10 @@ static void hist_tick(lv_timer_t *t)
             slot->dist_m = quick.distance_m;
             slot->time_s = quick.timer_ms / 1000;
             memcpy(slot->act, quick.sport_name, sizeof slot->act - 1);
-        } else if (!s_hist[i].vendor && (s_hscan = route_scan_begin(s_hist[i].name, 2)) != NULL) {   /* a vendor .ZIP is inflated whole anyway: read it in one go, not held for a whole read */
-            s_hslot = slot;
-            s_hscan_i = i;
-            s_hscan_h = name_hash(s_hist[i].name);
-            lv_timer_set_period(t, SCAN_SLICE_MS);
-            return;   /* the first slice comes next tick; the row stays "..." until then */
         } else if (route_scan(s_hist[i].name, 2, &info) == ESP_OK) {
-            hist_slot_from(slot, &info);
+            slot->dist_m = info.fit.distance_m;
+            slot->time_s = info.fit.timer_ms / 1000;
+            memcpy(slot->act, info.fit.sport_name, sizeof slot->act - 1);
             route_info_free(&info);
         }
         slot->h = name_hash(s_hist[i].name);
@@ -1804,7 +1761,6 @@ static void hist_tick(lv_timer_t *t)
 
 static void history_close(void)
 {
-    hist_scan_drop();
     if (s_htimer) { lv_timer_delete(s_htimer); s_htimer = NULL; }
     memset(s_hrow, 0, sizeof s_hrow);
 }

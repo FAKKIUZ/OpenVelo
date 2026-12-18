@@ -1,8 +1,7 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/fitread.h
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (sport name read, read in slices); see UPSTREAM.md. */
+ * Modified by openvelo (sport name read); see UPSTREAM.md. */
 #pragma once
-#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include "esp_err.h"
@@ -52,17 +51,6 @@ typedef void (*fitread_record_cb)(const fit_rec_t *r, void *ctx);
 /* Reads `path`. `cb` (optional) gets every record; `sum` (optional) the
  * summary. Fails only when the file cannot be opened or is not a FIT file. */
 esp_err_t fitread_file(const char *path, fitread_record_cb cb, void *ctx, fit_summary_t *sum);
-
-/* The same read in slices, so the interface task can give a few KB per tick instead of the whole file at once
- * (fitread_file is fitread_begin + one unlimited fitread_step: the result is the same). fitread_begin opens the
- * file and checks its header (same errors as fitread_file); fitread_step reads about `max_bytes` and returns
- * FITREAD_MORE (call again) or ESP_OK (done: the summary is complete and the read is released, the pointer is dead).
- * Stop early with fitread_cancel. A vendor ".ZIP" file is unpacked whole in fitread_begin. */
-#define FITREAD_MORE 1
-typedef struct fitread fitread_t;
-esp_err_t fitread_begin(const char *path, fitread_record_cb cb, void *ctx, fit_summary_t *sum, fitread_t **out);
-int fitread_step(fitread_t *s, size_t max_bytes);
-void fitread_cancel(fitread_t *s);
 
 /* Summary of one of the vendor's compressed files without reading all of it (see fitread.c). ESP_ERR_NOT_SUPPORTED:
  * not such a file or no session at its end: use fitread_file(). The record callback is not available. */
