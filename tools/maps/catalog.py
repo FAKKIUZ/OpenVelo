@@ -26,9 +26,9 @@ SWISS = {"switzerland": "Switzerland"}
 # countries published in regions: europe/<country>/<region>/<region>.map
 # countries published as one area: europe/<id>/<id>/<id>.map (like Switzerland)
 ONE_AREA = {
-    "austria": "Austria", "belgium": "Belgio", "czech-republic": "Cechia", "denmark": "Danimarca", "finland": "Finlandia",
-    "luxembourg": "Lussemburgo", "netherlands": "Paesi Bassi", "norway": "Norvegia", "portugal": "Portogallo",
-    "slovakia": "Slovacchia", "sweden": "Svezia", "turkey": "Turchia", "united-kingdom": "Regno Unito",
+    "austria": "Austria", "belgium": "Belgio", "czech-republic": "Cechia", "denmark": "Danimarca", 
+    "luxembourg": "Lussemburgo", "netherlands": "Paesi Bassi", "portugal": "Portogallo",
+    "slovakia": "Slovacchia", 
 }
 FRANCE = {
     "alsace": "Alsace", "aquitaine": "Aquitaine", "auvergne": "Auvergne", "basse-normandie": "Basse-Normandie",
@@ -53,7 +53,13 @@ POLAND = {
     "swietokrzyskie": "Swietokrzyskie", "warminsko-mazurskie": "Warminsko-Mazurskie", "wielkopolskie": "Wielkopolskie",
     "zachodniopomorskie": "Zachodniopomorskie",
 }
+TURKEY = {'turkey-west': 'Turkey West', 'turkey-center-west': 'Turkey Center-West', 'turkey-center': 'Turkey Center', 'turkey-center-east': 'Turkey Center-East', 'turkey-east': 'Turkey East'}
+FINLAND = {'finland-south': 'Finland South', 'finland-center': 'Finland Center', 'finland-north': 'Finland North', 'finland-lapland-west': 'Lapland West', 'finland-lapland-east': 'Lapland East'}
+SWEDEN = {'sweden-south': 'Sweden South', 'sweden-south-center': 'Sweden South-Center', 'sweden-center': 'Sweden Center', 'sweden-north-center': 'Sweden North-Center', 'sweden-north': 'Sweden North', 'sweden-far-north': 'Sweden Far North'}
+NORWAY = {'norway-south': 'Norway South', 'norway-west': 'Norway West', 'norway-center': 'Norway Center', 'norway-helgeland': 'Helgeland', 'norway-lofoten': 'Lofoten', 'norway-troms': 'Troms', 'norway-finnmark': 'Finnmark'}
+UNITED_KINGDOM = {'england-south': 'England South', 'wales-midlands': 'Wales and Midlands', 'england-north': 'England North', 'scotland-south': 'Scotland South', 'scotland-highlands': 'Scotland Highlands', 'scotland-north': 'Scotland North', 'northern-ireland': 'Northern Ireland'}
 BY_REGION = {"italy": REGIONS, "switzerland": SWISS, "france": FRANCE, "spain": SPAIN, "poland": POLAND,
+             "turkey": TURKEY, "finland": FINLAND, "sweden": SWEDEN, "norway": NORWAY, "united-kingdom": UNITED_KINGDOM,
              **{c: {c: n} for c, n in ONE_AREA.items()}}
 
 
