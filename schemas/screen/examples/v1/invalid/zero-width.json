@@ -1,0 +1,61 @@
+{
+  "format": "openvelo.screen",
+  "version": 1,
+  "minor": 0,
+  "id": "main",
+  "name": "Main",
+  "grid": {
+    "columns": 4,
+    "rows": 8
+  },
+  "widgets": [
+    {
+      "id": "speed",
+      "type": "number",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 3,
+      "source": "speed.current",
+      "label": "Speed"
+    },
+    {
+      "id": "dist",
+      "type": "number",
+      "x": 0,
+      "y": 3,
+      "w": 2,
+      "h": 2,
+      "source": "distance.total"
+    },
+    {
+      "id": "time",
+      "type": "number",
+      "x": 2,
+      "y": 3,
+      "w": 2,
+      "h": 2,
+      "source": "time.moving"
+    },
+    {
+      "id": "battery",
+      "type": "bar",
+      "x": 0,
+      "y": 5,
+      "w": 4,
+      "h": 1,
+      "source": "battery.level",
+      "min": 0,
+      "max": 1
+    },
+    {
+      "id": "turn",
+      "type": "composite",
+      "x": 0,
+      "y": 6,
+      "w": 4,
+      "h": 2,
+      "widget": "next-turn"
+    }
+  ]
+}

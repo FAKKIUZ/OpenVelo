@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openvelo.invalid/schemas/bike/v1",
+  "title": "openvelo.bike v1",
+  "$comment": "Cross-file and per-type rules are beyond the validator subset: tools/ovconfig_check.py.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "minor",
+    "id",
+    "name",
+    "kind",
+    "wheel_circumference_m"
+  ],
+  "properties": {
+    "format": {
+      "const": "openvelo.bike"
+    },
+    "version": {
+      "const": 1
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "kind": {
+      "enum": [
+        "road",
+        "mtb",
+        "gravel",
+        "touring",
+        "other"
+      ]
+    },
+    "wheel_circumference_m": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 3.0
+    },
+    "mass_kg": {
+      "type": "number",
+      "minimum": 3,
+      "maximum": 60
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    }
+  }
+}

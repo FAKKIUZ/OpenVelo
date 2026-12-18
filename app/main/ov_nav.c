@@ -1,0 +1,496 @@
+/* See ov_nav.h. SPDX-License-Identifier: GPL-3.0-or-later
+ * A low priority task finds the next turn (it reads the map files); an LVGL timer shows it. */
+#include <math.h>
+#include <string.h>
+#include "units.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_timer.h"
+#include "lvgl.h"
+#include "board.h"
+#include "gps.h"
+#include "mapfile.h"
+#include "mapnames.h"
+#include "mapview.h"
+#include "ride.h"
+#include "route.h"
+#include "theme.h"
+#include "ov_style.h"
+#include "ov_store.h"
+#include "ov_turns.h"
+#include "ov_nav.h"
+#include "ov_pages.h"
+#include "ov_beep.h"
+#include "config.h"
+#include "ov_back.h"
+#include "ui.h"
+#include "ui_fonts.h"
+#include "ov_tr.h"
+
+#define LOOK_AHEAD_M 400.0f      /* a new search starts every 200 m, so this always reaches past the 200 m card */
+#define STRAIGHT_STEP_M 20.0f    /* roads count when within 12 m of the point: a smaller step than 24 m misses nothing */
+#define STRAIGHT_GAP_M 60.0f     /* one announcement per junction */
+#define STRAIGHT_CLEAR_M 30.0f   /* stay this far before a real turn */
+#define OFF_ROUTE_M  50.0f
+#define SHOW_M       200.0f
+#define ZOOM_M       100.0f
+#define PASSED_M     10.0f
+#define BRIEF_MS     8000     /* away from the map: at SHOW_M and again near the turn */
+#define NEAR_M       50.0f
+#define GPS_STALE_MS 5000    /* no fresh fix for this long: the "GPS perso" strip shows, so the way-back card hides (its arrow is old) */
+
+typedef struct {
+    bool valid;
+    float dist_m, angle;
+    char name[OV_TURN_NAME];
+} nav_t;
+
+static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
+static nav_t s_nav;
+static int s_mode = -1;
+static lv_obj_t *s_box, *s_icon;
+static float s_straight_m = -1000;   /* where "straight on" was last announced */
+
+ov_nav_mode_t ov_nav_mode(void)
+{
+    if (s_mode < 0) {
+        if (!ov_store_ready()) return OV_NAV_STREET;
+        char v = '2';
+        s_mode = ov_store_load("turns", &v, 1) && v >= '0' && v <= '2' ? v - '0' : OV_NAV_STREET;
+    }
+    return (ov_nav_mode_t)s_mode;
+}
+
+void ov_nav_set_mode(ov_nav_mode_t mode)
+{
+    s_mode = mode;
+    char v = (char)('0' + mode);
+    ov_store_save("turns", &v, 1);
+}
+
+static void publish(const nav_t *n)
+{
+    portENTER_CRITICAL(&s_mux);
+    s_nav = *n;
+    portEXIT_CRITICAL(&s_mux);
+}
+
+/* First junction between from_m and to_m where the track goes on straight and the road changes its name (or has four
+ * roads, if a name is missing): a "turn" of 0 degrees.
+ * Silent where the map has no roads. The map is read one point at a time, with a pause so the map page keeps drawing. */
+static bool find_straight(float from_m, float to_m, ov_turn_t *turn, char *name)
+{
+    static ov_arms_t arms;
+    float m = from_m;
+    if (m >= s_straight_m && m < s_straight_m + STRAIGHT_GAP_M) m = s_straight_m + STRAIGHT_GAP_M;
+    for (; m <= to_m; m += STRAIGHT_STEP_M) {
+        const int32_t *x, *y, *ele;
+        const float *cum;
+        float px = 0, py = 0;
+        route_lock();
+        size_t n = route_points(&x, &y);
+        route_profile(&cum, &ele);
+        bool ok = ov_turn_at(x, y, cum, n, m, turn, &px, &py);
+        route_unlock();
+        if (!ok) return false;
+        if (fabsf(turn->angle) >= 45.0f) continue;     /* a real turn: not for here */
+        memset(&arms, 0, sizeof arms);
+        if (mapview_arms(mapfile_py_to_lat((int32_t)py, 20), mapfile_px_to_lon((int32_t)px, 20), &arms) &&
+            ov_arms_straight(&arms, turn->out - turn->angle, turn->out)) {
+            strcpy(name, ov_arms_name(&arms, turn->out));
+            s_straight_m = turn->at_m;
+            return true;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    return false;
+}
+
+/* Next turn after from_m that is at a junction (or cannot be checked); before it, a junction to go straight over. */
+static bool find(float from_m, float to_m, ov_turn_t *turn, char *name)
+{
+    static ov_arms_t arms;
+    ov_turn_t st;
+    while (true) {
+        const int32_t *x, *y, *ele;
+        const float *cum;
+        int32_t tx = 0, ty = 0;
+        route_lock();
+        size_t n = route_points(&x, &y);
+        route_profile(&cum, &ele);
+        /* points are zoom 20 pixels: the direction does not depend on the scale */
+        bool found = ov_turn_next(x, y, cum, n, from_m, to_m, turn);
+        if (found) { tx = x[turn->index]; ty = y[turn->index]; }
+        route_unlock();
+        name[0] = 0;
+        /* a "straight on" before the turn (30 m clear of it: the turn itself is announced there) */
+        if (find_straight(from_m, found ? turn->at_m - STRAIGHT_CLEAR_M : to_m, &st, name)) {
+            *turn = st;
+            return true;
+        }
+        if (!found) return false;
+        memset(&arms, 0, sizeof arms);
+        if (!mapview_arms(mapfile_py_to_lat(ty, 20), mapfile_px_to_lon(tx, 20), &arms)) return true;
+        if (ov_arms_junction(&arms)) {
+            strcpy(name, ov_arms_name(&arms, turn->out));
+            return true;
+        }
+        from_m = turn->at_m + 30;    /* a bend of the same road: not a turn */
+    }
+}
+
+static void nav_task(void *arg)
+{
+    uint32_t gen = 0;
+    ov_turn_t turn;
+    char name[OV_TURN_NAME];
+    bool have = false;
+    float searched_from = 0, searched_to = -1;
+    while (true) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        nav_t out = { 0 };
+        gps_fix_t fix;
+        gps_get(&fix);
+        float remaining, off;
+        bool fresh = fix.valid && (uint32_t)(esp_timer_get_time() / 1000) - fix.last_rx_ms < 3000;
+        if (ov_nav_mode() == OV_NAV_OFF || !fresh || !route_loaded() || !route_remaining(&remaining, &off) ||
+            off > OFF_ROUTE_M) {
+            publish(&out);
+            continue;
+        }
+        float along = route_length_m() - remaining;
+        if (gen != route_generation()) {
+            gen = route_generation();
+            s_straight_m = -1000;
+            have = false;
+            searched_to = -1;
+        }
+        if (have && (along > turn.at_m + PASSED_M || turn.at_m - along > LOOK_AHEAD_M)) {
+            have = false;
+            searched_to = -1;
+        }
+        /* with nothing ahead, look again only after riding some way */
+        if (!have && (searched_to < 0 || along > searched_from + 200 || along < searched_from - 50)) {
+            have = find(along + PASSED_M / 2, along + LOOK_AHEAD_M, &turn, name);
+            searched_from = along;
+            searched_to = along + LOOK_AHEAD_M;
+        }
+        if (have) {
+            out.valid = true;
+            out.dist_m = turn.at_m > along ? turn.at_m - along : 0;
+            out.angle = turn.angle;
+            strcpy(out.name, name);
+        }
+        publish(&out);
+    }
+}
+
+#define ICON 48
+#define IK (ICON / 48.0f)   /* the arrow is drawn on a 48 pixel grid, then scaled */
+#define CARD_W (LCD_H_RES - 8)
+#define CARD_H 60   /* read from the saddle: size over what it covers */
+#define CARD_BORDER 1   /* turn card: border and gap to the tile, so the tile radius follows R_PANEL */
+#define CARD_GAP 5
+#define BACK_BORDER 2   /* return card: thicker border, smaller gap */
+#define BACK_GAP 3
+#define ARROW_W 76   /* turn card in arrow mode: arrow, distance, bar stacked */
+#define ARROW_H 86
+
+static float seg_dist(float px, float py, float ax, float ay, float bx, float by)
+{
+    float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    float t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return hypotf(px - ax - t * dx, py - ay - t * dy);
+}
+
+/* White arrow, smoothed (4x4 samples per pixel): a stem that curves into the new direction, solid head. */
+static void arrow_into(lv_obj_t *canvas, uint32_t *pix, int *drawn, float angle)
+{
+    if ((int)angle == *drawn) return;
+    *drawn = (int)angle;
+    float a = angle * (float)M_PI / 180.0f, ux = sinf(a), uy = -cosf(a);
+    /* built around the corner at (0, 0), then centred on its own outline */
+    const float pt[6][3] = { { 0, 17 * IK, 3.5f * IK }, { 0, 0, 3.5f * IK }, { 22 * IK * ux, 22 * IK * uy, 0 },
+                             { (9 * ux - 10 * uy) * IK, (9 * uy + 10 * ux) * IK, 0 }, { (9 * ux + 10 * uy) * IK, (9 * uy - 10 * ux) * IK, 0 }, { 0, 17 * IK, 3.5f * IK } };
+    float x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    for (int i = 0; i < 6; i++) {
+        x0 = fminf(x0, pt[i][0] - pt[i][2]); x1 = fmaxf(x1, pt[i][0] + pt[i][2]);
+        y0 = fminf(y0, pt[i][1] - pt[i][2]); y1 = fmaxf(y1, pt[i][1] + pt[i][2]);
+    }
+    float cx = ICON / 2 - (x0 + x1) / 2, cy = ICON / 2 - (y0 + y1) / 2;
+    float bx = cx + 9 * IK * ux, by = cy + 9 * IK * uy;              /* base of the head */
+    float curve[9][2];                                     /* from the stem to the head, around the corner */
+    for (int i = 0; i < 9; i++) {
+        float t = i / 8.0f, s = 1 - t;
+        curve[i][0] = s * s * cx + 2 * s * t * cx + t * t * bx;
+        curve[i][1] = s * s * (cy + 11 * IK) + 2 * s * t * cy + t * t * by;
+    }
+    float tx = cx + 22 * IK * ux, ty = cy + 22 * IK * uy;            /* tip */
+    for (int y = 0; y < ICON; y++) {
+        for (int x = 0; x < ICON; x++) {
+            int hit = 0;
+            for (int s = 0; s < 16; s++) {
+                float px = x + (s % 4 + 0.5f) / 4, py = y + (s / 4 + 0.5f) / 4;
+                float along = (px - bx) * ux + (py - by) * uy, side = fabsf((px - bx) * -uy + (py - by) * ux);
+                float len = hypotf(tx - bx, ty - by);
+                bool line = seg_dist(px, py, cx, cy + 17 * IK, cx, cy + 11 * IK) <= 3.5f * IK;
+                for (int i = 0; i < 8 && !line; i++)
+                    line = seg_dist(px, py, curve[i][0], curve[i][1], curve[i + 1][0], curve[i + 1][1]) <= 3.5f * IK;
+                hit += line || (along >= 0 && along <= len && side <= 10 * IK * (1 - along / len));
+            }
+            pix[y * ICON + x] = (uint32_t)(hit * 255 / 16) << 24 | 0xffffff;
+        }
+    }
+    lv_canvas_set_buffer(canvas, pix, ICON, ICON, LV_COLOR_FORMAT_ARGB8888);
+    lv_obj_invalidate(canvas);
+}
+
+static void arrow(float angle)
+{
+    static uint32_t pix[ICON * ICON];
+    static int drawn = 1000;
+    arrow_into(s_icon, pix, &drawn, angle);
+}
+
+static lv_obj_t *plain_box(lv_obj_t *parent, int w, int h, lv_color_t color, int radius)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_bg_color(o, color, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(o, radius, 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    return o;
+}
+
+typedef struct { lv_obj_t *box, *tile, *icon, *dist, *name, *track, *bar; } card_t;
+
+static void card_paint(const card_t *c);
+
+/* One turn card inside `parent`, empty: card_layout fills it. */
+static void card_make(card_t *c, lv_obj_t *parent)
+{
+    c->box = plain_box(parent, CARD_W, CARD_H, theme_colors()->panel, R_PANEL);
+    lv_obj_set_style_border_width(c->box, CARD_BORDER, 0);
+    c->tile = plain_box(c->box, ICON, ICON, lv_color_hex(0x1266f1), R_PANEL - CARD_BORDER - CARD_GAP);   /* concentric with the card */
+    c->icon = lv_canvas_create(c->tile);
+    c->dist = lv_label_create(c->box);
+    lv_obj_set_style_text_font(c->dist, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(c->dist, lv_color_white(), 0);
+    c->name = lv_label_create(c->box);
+    lv_label_set_long_mode(c->name, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(c->name, 17);
+    lv_obj_set_style_text_font(c->name, &lv_font_montserrat_14, 0);
+    c->track = plain_box(c->box, CARD_W - 72, 3, theme_colors()->line, 2);
+    c->bar = plain_box(c->box, 0, 3, theme_colors()->accent, 2);
+    card_paint(c);   /* border and text colours */
+}
+
+/* Colours follow the theme; card_make paints once, the callers repaint after a theme change. The border is the one strong edge
+ * over the map: dark ink by day, the theme line by night. */
+static void card_paint(const card_t *c)
+{
+    const theme_colors_t *t = theme_colors();
+    lv_obj_set_style_bg_color(c->box, t->panel, 0);
+    lv_obj_set_style_border_color(c->box, theme_current() == THEME_DARK ? t->line : t->fg, 0);
+    lv_obj_set_style_text_color(c->dist, t->fg, 0);
+    lv_obj_set_style_text_color(c->name, t->muted, 0);
+    lv_obj_set_style_bg_color(c->track, t->line, 0);
+    lv_obj_set_style_bg_color(c->bar, t->accent, 0);
+}
+
+/* Size and place the parts for a mode: the arrow only card is small (circle above, distance below, as the original
+ * firmware), the other one is wide with the street name when there is one. */
+static void card_layout(const card_t *c, ov_nav_mode_t mode, float dist_m, const char *street, int width)
+{
+    lv_label_set_text_fmt(c->dist, "%d %s", ((int)units_conv("m", dist_m) + 5) / 10 * 10, units_label("m"));
+    if (mode == OV_NAV_ARROW) {
+        lv_obj_set_size(c->box, ARROW_W, ARROW_H);
+        lv_obj_set_pos(c->tile, (ARROW_W - 2 * CARD_BORDER - ICON) / 2, CARD_GAP);   /* centred */
+        lv_obj_set_style_text_font(c->dist, &lv_font_montserrat_20, 0);
+        lv_obj_set_width(c->dist, ARROW_W);
+        lv_obj_set_style_text_align(c->dist, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_pos(c->dist, 0, 54);
+        lv_obj_set_width(c->track, 56);
+        lv_obj_set_pos(c->track, 10, 78);   /* clear of the rounded bottom corners */
+        lv_obj_set_pos(c->bar, 10, 78);
+        lv_obj_set_width(c->bar, (int)(56 * dist_m / SHOW_M));
+        lv_obj_add_flag(c->name, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    int tx = ICON + 16, tw = width - tx - 8;
+    lv_obj_set_size(c->box, width, CARD_H);
+    lv_obj_set_pos(c->tile, CARD_GAP, CARD_GAP);
+    lv_obj_set_style_text_font(c->dist, &lv_font_montserrat_28, 0);
+    lv_obj_set_width(c->dist, LV_SIZE_CONTENT);
+    lv_obj_set_style_text_align(c->dist, LV_TEXT_ALIGN_LEFT, 0);
+    int bw = tw - 6;   /* the bar ends short of the right corner */
+    lv_obj_set_width(c->track, bw);
+    lv_obj_set_pos(c->track, tx, 52);
+    lv_obj_set_pos(c->bar, tx, 52);
+    lv_obj_set_width(c->bar, (int)(bw * dist_m / SHOW_M));
+    lv_obj_set_pos(c->dist, tx, street ? 3 : 11);
+    lv_obj_set_width(c->name, tw);
+    lv_obj_set_pos(c->name, tx, 34);
+    if (street) {
+        lv_label_set_text(c->name, street);
+        lv_obj_remove_flag(c->name, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(c->name, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+/* The card as the settings show it: the real parts, a left turn in 120 m (static, shared arrow). */
+void ov_nav_preview(lv_obj_t *parent, ov_nav_mode_t mode, const char *street, int width)
+{
+    static uint32_t pix[ICON * ICON];
+    int drawn = 1000;   /* every card has its own canvas: always attach the picture */
+    card_t c;
+    card_make(&c, parent);
+    card_paint(&c);
+    arrow_into(c.icon, pix, &drawn, 270);
+    card_layout(&c, mode, 120, street, width);
+}
+
+static card_t s_card, s_back;
+static ov_dismiss_t s_turn_dismiss;   /* the turn card closed by a tap */
+static bool s_back_dismissed;         /* the rejoin card closed by a tap: until the way back is gone or found again */
+
+/* a tap on a card closes it (the map below does not see the tap) */
+static void card_clickable(lv_obj_t *box, lv_event_cb_t cb)
+{
+    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(box, cb, LV_EVENT_CLICKED, NULL);
+}
+
+static void turn_tap_cb(lv_event_t *e)
+{
+    (void)e;
+    ov_dismiss_tap(&s_turn_dismiss);
+    lv_obj_add_flag(s_card.box, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void back_tap_cb(lv_event_t *e)
+{
+    (void)e;
+    s_back_dismissed = true;
+    lv_obj_add_flag(s_back.box, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* "Torna alla traccia" (canvas FuoriPercorso): takes the place of the turn card while off the route. */
+
+static bool back_card(void)
+{
+    static uint32_t pix[ICON * ICON];
+    static int drawn = 1000;
+    static uint32_t no_fix_since;   /* lv_tick of the first call without a fresh fix, 0: have one */
+    float left, angle, turn_m;
+    char name[OV_TURN_NAME];
+    gps_fix_t fix;
+    gps_get(&fix);
+    uint32_t now = lv_tick_get();
+    if (fix.valid && (uint32_t)(esp_timer_get_time() / 1000) - fix.last_rx_ms < 3000) no_fix_since = 0;
+    else if (!no_fix_since) no_fix_since = now | 1;
+    bool stale = no_fix_since && now - no_fix_since >= GPS_STALE_MS;
+    if (stale || !ov_back_info(&left, &angle, &turn_m, name)) {
+        s_back_dismissed = false;   /* the way back is gone: the next one shows again */
+        if (s_back.box) lv_obj_add_flag(s_back.box, LV_OBJ_FLAG_HIDDEN);
+        return false;
+    }
+    if (!s_back.box) {
+        card_make(&s_back, lv_layer_top());
+        lv_obj_set_style_border_width(s_back.box, BACK_BORDER, 0);
+        lv_obj_set_style_radius(s_back.tile, R_PANEL - BACK_BORDER - BACK_GAP, 0);
+        lv_obj_set_style_bg_color(s_back.tile, theme_status(TS_AMBER), 0);
+        lv_obj_set_style_image_recolor(s_back.icon, theme_status_fg(TS_AMBER), 0);
+        lv_obj_set_style_image_recolor_opa(s_back.icon, LV_OPA_COVER, 0);
+        lv_obj_add_flag(s_back.track, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_back.bar, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_pos(s_back.tile, BACK_GAP, BACK_GAP);   /* inside the thicker border */
+        lv_obj_set_pos(s_back.dist, ICON + 14, 1);
+        lv_obj_set_pos(s_back.name, ICON + 14, 33);
+        lv_obj_set_width(s_back.name, CARD_W - ICON - 22);
+        lv_obj_set_style_text_font(s_back.name, ui_font(&lv_font_montserrat_14), 0);   /* accents and the middle dot */
+        card_clickable(s_back.box, back_tap_cb);
+    }
+    if (s_back_dismissed) {
+        lv_obj_add_flag(s_back.box, LV_OBJ_FLAG_HIDDEN);
+        return true;   /* the way back exists: the turn card stays out */
+    }
+    card_paint(&s_back);
+    lv_obj_set_style_border_color(s_back.box, theme_status(TS_AMBER), 0);
+    arrow_into(s_back.icon, pix, &drawn, 45 * roundf(angle / 45));
+    int m = ((int)left + 5) / 10 * 10, t = ((int)turn_m + 5) / 10 * 10;
+    /* the big number: to the next turn, or to the track when no turn is left */
+    int big = turn_m >= 0 ? t : m;
+    if (turn_m >= 0 && turn_m < 10) lv_label_set_text(s_back.dist, "Ora");
+    else if (big < 1000) lv_label_set_text_fmt(s_back.dist, "%d %s", ((int)units_conv("m", big) + 5) / 10 * 10, units_label("m"));
+    else {
+        char far[16];
+        units_far(far, sizeof far, big, 1);
+        lv_label_set_text(s_back.dist, far);
+    }
+    char plain[OV_TURN_NAME] = "";
+    if (name[0] && ov_nav_mode() != OV_NAV_ARROW) mapnames_fold(plain, name, sizeof plain);
+    const char *line = plain[0] ? plain : turn_m < 0 ? "Segui la linea gialla" : ov_turn_text(angle);
+    if (strcmp(lv_label_get_text(s_back.name), line)) lv_label_set_text(s_back.name, line);
+    int strip = ui_strip_bottom();
+    lv_obj_set_pos(s_back.box, 4, strip ? strip + 4 : 30);
+    lv_obj_remove_flag(s_back.box, LV_OBJ_FLAG_HIDDEN);
+    return true;
+}
+
+static void ui_cb(lv_timer_t *t)
+{
+    static uint32_t brief_until;
+    static bool was_far, was_near;
+    portENTER_CRITICAL(&s_mux);
+    nav_t n = s_nav;
+    portEXIT_CRITICAL(&s_mux);
+    uint32_t now = lv_tick_get();
+    bool close = n.valid && n.dist_m <= SHOW_M && ride_mode() != RIDE_IDLE;   /* only during a ride */
+    mapview_turn_zoom(n.valid && n.dist_m <= ZOOM_M);
+    if (close && (!was_far || (n.dist_m <= NEAR_M && !was_near))) {
+        brief_until = now + BRIEF_MS;
+        if (!config_get()->turn_mute) ov_beep_alert(OV_TONE_NOTICE);   /* turn in sight, then at the turn */
+    }
+    was_far = close;
+    was_near = close && n.dist_m <= NEAR_M;
+    bool back = back_card();
+    bool away = ov_pages_active() || !ui_map_visible();   /* a menu, or a page without the map: the card shows 8 s, then again near the turn */
+    bool show = !back && close && (!away || (int32_t)(brief_until - now) > 0);
+    bool dismissed = ov_dismiss_step(&s_turn_dismiss, n.valid && ride_mode() != RIDE_IDLE, n.dist_m, SHOW_M + 30.0f, NEAR_M);
+    show = show && !dismissed;
+    mapview_compass_low(show || (back && !s_back_dismissed));
+    if (!show) {
+        if (s_box) lv_obj_add_flag(s_box, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    if (!s_box) {
+        card_make(&s_card, lv_layer_top());
+        s_box = s_card.box;
+        s_icon = s_card.icon;
+        card_clickable(s_box, turn_tap_cb);
+    }
+    lv_obj_remove_flag(s_box, LV_OBJ_FLAG_HIDDEN);
+    int strip = ui_strip_bottom();
+    lv_obj_set_pos(s_box, 4, strip ? strip + 4 : 30);   /* under the status bar, or under a warning strip */
+    card_paint(&s_card);
+    arrow(45 * roundf(n.angle / 45));   /* clean shapes: slight, right, sharp */
+    char plain[OV_TURN_NAME];
+    bool street = ov_nav_mode() == OV_NAV_STREET && n.name[0];
+    if (street) {   /* a name we cannot write leaves the card without the street line */
+        mapnames_fold(plain, n.name, sizeof plain);
+        street = plain[0];
+    }
+    card_layout(&s_card, ov_nav_mode(), n.dist_m, street ? plain : NULL, CARD_W);
+}
+
+void ov_nav_start(void)
+{
+    lv_timer_create(ui_cb, 500, NULL);
+    ov_back_start();
+    xTaskCreate(nav_task, "ov_nav", 6144, NULL, 2, NULL);
+}

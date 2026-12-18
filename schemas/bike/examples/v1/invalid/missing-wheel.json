@@ -1,0 +1,9 @@
+{
+  "format": "openvelo.bike",
+  "version": 1,
+  "minor": 0,
+  "id": "road-bike",
+  "name": "Road bike",
+  "kind": "road",
+  "mass_kg": 8.5
+}

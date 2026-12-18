@@ -1,0 +1,108 @@
+{
+  "format": "openvelo.compat",
+  "version": 1,
+  "notes": "Compatibility matrix. Nothing here is 'tested' by this project: every entry below is 'untested' and rests on third-party reports. An install is refused for 'untested', 'refused' and unknown combinations. Read-only diagnostics are always allowed.",
+  "policy": {
+    "unknown_combination_install": "refuse",
+    "unknown_combination_readonly": "allow"
+  },
+  "boards": [
+    {
+      "board_id": "cc700pro",
+      "display_name": "GEOID CC700 Pro",
+      "notes": "ESP32-S3 (QFN56), 16 MB flash, 8 MB octal PSRAM, ST7789 240x320, nRF coprocessor."
+    }
+  ],
+  "entries": [
+    {
+      "id": "cc700pro-vendor-v1.710",
+      "board_id": "cc700pro",
+      "state": "untested",
+      "match": {
+        "soc_revision": [
+          "v0.2"
+        ],
+        "flash_jedec": [
+          "c8/4018"
+        ],
+        "psram_mb": [
+          8
+        ],
+        "vendor_fw_version": [
+          "CC700Pro_V1.710-2-g44e3c9e-dirt"
+        ],
+        "vendor_app_sha256": null,
+        "partition_table_sha256": null,
+        "bootloader_sha256": null,
+        "nrf_version": null
+      },
+      "evidence": [
+        {
+          "kind": "third-party-report",
+          "ref": "public third-party report: application descriptor of one unit (reported, version string as stored, truncated)",
+          "note": "A report about someone else's unit. Not a test of OpenVelo."
+        }
+      ]
+    },
+    {
+      "id": "cc700pro-vendor-v1.712",
+      "board_id": "cc700pro",
+      "state": "untested",
+      "match": {
+        "soc_revision": [
+          "v0.2"
+        ],
+        "flash_jedec": [
+          "c8/4018"
+        ],
+        "psram_mb": [
+          8
+        ],
+        "vendor_fw_version": [
+          "CC700Pro_V1.712-dirty"
+        ],
+        "vendor_app_sha256": null,
+        "partition_table_sha256": null,
+        "bootloader_sha256": null,
+        "nrf_version": null
+      },
+      "evidence": [
+        {
+          "kind": "third-party-report",
+          "ref": "c606-oss docs/HARDWARE.md, section 'Geoid CC700 Pro' (nRF firmware 1.8.17 reported on the same unit)",
+          "note": "Upstream reports its own firmware running on this version, with nRF firmware 1.8.17 on that unit (not pinned here: the nRF version cannot be read before an install). Not a test of OpenVelo."
+        }
+      ]
+    },
+    {
+      "id": "cc700pro-vendor-v1.905",
+      "board_id": "cc700pro",
+      "state": "untested",
+      "match": {
+        "soc_revision": [
+          "v0.2"
+        ],
+        "flash_jedec": [
+          "c8/4018"
+        ],
+        "psram_mb": [
+          8
+        ],
+        "vendor_fw_version": [
+          "CC700Pro_1.9_V1.905-dirty"
+        ],
+        "vendor_app_sha256": null,
+        "partition_table_sha256": null,
+        "bootloader_sha256": null,
+        "nrf_version": null
+      },
+      "evidence": [
+        {
+          "kind": "third-party-report",
+          "ref": "geoid-cc700pro-di2-page-turn and cc700pro-music-bridge READMEs (the on-screen menu may show V1.906 for this application descriptor)",
+          "note": "A version string alone is not an identity: the application fingerprint (vendor_app_sha256) is required for 'tested'."
+        }
+      ]
+    }
+  ]
+}

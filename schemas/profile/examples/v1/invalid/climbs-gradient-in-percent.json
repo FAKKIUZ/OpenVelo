@@ -1,0 +1,13 @@
+{
+  "format": "openvelo.profile",
+  "version": 1,
+  "minor": 0,
+  "id": "road",
+  "name": "Road",
+  "screens": [
+    "main"
+  ],
+  "climbs": {
+    "min_average_gradient": 3
+  }
+}

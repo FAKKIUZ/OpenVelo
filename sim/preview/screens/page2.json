@@ -1,0 +1,13 @@
+{
+  "format": "openvelo.screen", "version": 1, "minor": 0, "id": "sensori", "name": "Sensori",
+  "grid": { "columns": 4, "rows": 6 },
+  "widgets": [
+    { "id": "heart",   "type": "number", "x": 0, "y": 0, "w": 2, "h": 2, "source": "heart_rate.current" },
+    { "id": "cadence", "type": "number", "x": 2, "y": 0, "w": 2, "h": 2, "source": "cadence.current" },
+    { "id": "power",   "type": "number", "x": 0, "y": 2, "w": 4, "h": 2, "source": "power.current" },
+    { "id": "temp",    "type": "number", "x": 0, "y": 4, "w": 2, "h": 1, "source": "temperature.current" },
+    { "id": "vam",     "type": "number", "x": 2, "y": 4, "w": 2, "h": 1, "source": "ascent.rate" },
+    { "id": "ascent",  "type": "number", "x": 0, "y": 5, "w": 2, "h": 1, "source": "ascent.total" },
+    { "id": "battery", "type": "number", "x": 2, "y": 5, "w": 2, "h": 1, "source": "battery.level" }
+  ]
+}

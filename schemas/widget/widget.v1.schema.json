@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openvelo.invalid/schemas/widget/v1",
+  "title": "openvelo.widget v1",
+  "$comment": "Cross-file and per-type rules are beyond the validator subset: tools/ovconfig_check.py.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "minor",
+    "id",
+    "name",
+    "grid",
+    "parts"
+  ],
+  "properties": {
+    "format": {
+      "const": "openvelo.widget"
+    },
+    "version": {
+      "const": 1
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "grid": {
+      "type": "object",
+      "required": [
+        "columns",
+        "rows"
+      ],
+      "properties": {
+        "columns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        }
+      },
+      "additionalProperties": false
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/element"
+      },
+      "maxItems": 32,
+      "minItems": 1
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "source": {
+      "type": "string",
+      "maxLength": 47,
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+    },
+    "element": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "enum": [
+            "number",
+            "text",
+            "bar",
+            "graph",
+            "icon",
+            "shape"
+          ]
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "min": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "max": {
+          "type": "number",
+          "minimum": -1000000000.0,
+          "maximum": 1000000000.0
+        },
+        "window_s": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 86400
+        },
+        "icon": {
+          "enum": [
+            "heart",
+            "cadence",
+            "power",
+            "speed",
+            "battery",
+            "gps",
+            "climb",
+            "turn"
+          ]
+        },
+        "shape": {
+          "enum": [
+            "line",
+            "rect"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

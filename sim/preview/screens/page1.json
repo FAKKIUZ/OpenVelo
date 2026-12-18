@@ -1,0 +1,12 @@
+{
+  "format": "openvelo.screen", "version": 1, "minor": 0, "id": "corsa", "name": "Corsa",
+  "grid": { "columns": 4, "rows": 6 },
+  "widgets": [
+    { "id": "speed",    "type": "number", "x": 0, "y": 0, "w": 4, "h": 2, "source": "speed.current" },
+    { "id": "climb",    "type": "climb",  "x": 0, "y": 2, "w": 4, "h": 2 },
+    { "id": "distance", "type": "number", "x": 0, "y": 4, "w": 2, "h": 1, "source": "distance.total" },
+    { "id": "time",     "type": "number", "x": 2, "y": 4, "w": 2, "h": 1, "source": "time.moving" },
+    { "id": "gradient", "type": "number", "x": 0, "y": 5, "w": 2, "h": 1, "source": "gradient.current" },
+    { "id": "heart",    "type": "number", "x": 2, "y": 5, "w": 2, "h": 1, "source": "heart_rate.current" }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "format": "openvelo.widget",
+  "version": 1,
+  "minor": 0,
+  "id": "next-turn",
+  "name": "Next turn",
+  "grid": {
+    "columns": 4,
+    "rows": 2
+  },
+  "parts": []
+}

@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openvelo.invalid/schemas/theme/v1",
+  "title": "openvelo.theme v1",
+  "$comment": "Cross-file and per-type rules are beyond the validator subset: tools/ovconfig_check.py.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "minor",
+    "id",
+    "name",
+    "colors",
+    "font"
+  ],
+  "properties": {
+    "format": {
+      "const": "openvelo.theme"
+    },
+    "version": {
+      "const": 1
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "colors": {
+      "type": "object",
+      "required": [
+        "background",
+        "foreground",
+        "accent",
+        "warning",
+        "muted"
+      ],
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/color"
+        },
+        "foreground": {
+          "$ref": "#/$defs/color"
+        },
+        "accent": {
+          "$ref": "#/$defs/color"
+        },
+        "warning": {
+          "$ref": "#/$defs/color"
+        },
+        "muted": {
+          "$ref": "#/$defs/color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "font": {
+      "type": "object",
+      "required": [
+        "family",
+        "small",
+        "medium",
+        "large"
+      ],
+      "properties": {
+        "family": {
+          "enum": [
+            "montserrat"
+          ]
+        },
+        "small": {
+          "$ref": "#/$defs/size"
+        },
+        "medium": {
+          "$ref": "#/$defs/size"
+        },
+        "large": {
+          "$ref": "#/$defs/size"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "size": {
+      "enum": [
+        14,
+        20,
+        28
+      ]
+    }
+  }
+}

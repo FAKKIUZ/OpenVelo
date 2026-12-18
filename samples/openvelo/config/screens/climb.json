@@ -1,0 +1,50 @@
+{
+  "format": "openvelo.screen",
+  "version": 1,
+  "minor": 0,
+  "id": "climb",
+  "name": "Climb",
+  "grid": {
+    "columns": 4,
+    "rows": 8
+  },
+  "widgets": [
+    {
+      "id": "title",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 1,
+      "text": "Climb"
+    },
+    {
+      "id": "rule",
+      "type": "shape",
+      "x": 0,
+      "y": 1,
+      "w": 4,
+      "h": 1,
+      "shape": "line"
+    },
+    {
+      "id": "gradient",
+      "type": "number",
+      "x": 0,
+      "y": 2,
+      "w": 4,
+      "h": 3,
+      "source": "gradient.current"
+    },
+    {
+      "id": "altitude",
+      "type": "graph",
+      "x": 0,
+      "y": 5,
+      "w": 4,
+      "h": 3,
+      "source": "altitude.current",
+      "window_s": 600
+    }
+  ]
+}

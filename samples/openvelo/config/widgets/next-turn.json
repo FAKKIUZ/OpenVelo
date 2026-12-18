@@ -1,0 +1,40 @@
+{
+  "format": "openvelo.widget",
+  "version": 1,
+  "minor": 0,
+  "id": "next-turn",
+  "name": "Next turn",
+  "grid": {
+    "columns": 4,
+    "rows": 2
+  },
+  "parts": [
+    {
+      "id": "icon",
+      "type": "icon",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 2,
+      "icon": "turn"
+    },
+    {
+      "id": "distance",
+      "type": "number",
+      "x": 1,
+      "y": 0,
+      "w": 3,
+      "h": 1,
+      "source": "nav.turn.distance"
+    },
+    {
+      "id": "street",
+      "type": "text",
+      "x": 1,
+      "y": 1,
+      "w": 3,
+      "h": 1,
+      "source": "nav.turn.street"
+    }
+  ]
+}

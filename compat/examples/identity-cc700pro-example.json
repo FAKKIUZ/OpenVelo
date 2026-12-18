@@ -1,0 +1,21 @@
+{
+  "format": "openvelo.device-identity",
+  "version": 1,
+  "board_id": "cc700pro",
+  "soc": { "chip": "esp32s3", "revision": "v0.2", "package": "QFN56" },
+  "flash": { "size_mb": 16, "jedec": "c8/4018" },
+  "psram": { "size_mb": 8, "mode": "octal" },
+  "vendor_fw": { "version": "CC700Pro_V1.712-dirty", "app_sha256": null, "active_slot": null },
+  "partition_table_sha256": null,
+  "bootloader_sha256": null,
+  "nrf": { "version": null },
+  "sources": {
+    "soc": "chip information over the ROM loader (read-only)",
+    "flash": "flash chip ID over the ROM loader (read-only)",
+    "psram": "chip information over the ROM loader (read-only)",
+    "vendor_fw": "application descriptor in the user's own backup of the application slot",
+    "partition_table_sha256": "bytes 0x8000..0x8FFF of the user's own backup",
+    "bootloader_sha256": "bytes 0x0..0x7FFF of the user's own backup",
+    "nrf": "not readable before install; vendor files on the eMMC may state it (unverified)"
+  }
+}

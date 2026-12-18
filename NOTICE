@@ -1,0 +1,37 @@
+openvelo (working name) - alternative firmware for the GEOID CC700 Pro bike computer.
+Copyright (C) 2026 the openvelo contributors.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
+
+Portions are derived from c606-oss, Copyright (C) Vitalii Tomin (HighwayStar) and contributors
+(Marius Schiffer, Giovanni Harting), GPL-3.0-or-later: https://github.com/HighwayStar/c606-oss
+File-level detail: UPSTREAM.md. Per-file copyright headers are preserved.
+
+Third-party components used in builds (see docs/licenses/AUDIT.md):
+  - LVGL 9.2.2, MIT, Copyright (c) 2021 LVGL Kft (https://github.com/lvgl/lvgl).
+  - ESP-IDF 5.4.2, Apache-2.0, Copyright Espressif Systems (https://github.com/espressif/esp-idf).
+  - esp_tinyusb 1.7.6~2, Apache-2.0, Copyright Espressif Systems; fetched at build time by tools/fetch_tinyusb.sh.
+  - TinyUSB 0.21 (espressif/tinyusb), MIT, Copyright (c) 2012-2026 hathach (https://tinyusb.org); same script.
+  - cJSON 1.7.18, MIT, Copyright (c) 2009-2017 Dave Gamble and cJSON contributors; the licence text is in
+    firmware/components/ui_engine/third_party/cJSON/LICENSE.
+
+Not affiliated with GEOID, Magene or Onelap. Flashing third-party firmware can damage a device and void its warranty.
+
+Fonts embedded through LVGL's built-in font set (only Montserrat 14/20/28 px are enabled; see docs/licenses/AUDIT.md):
+  - Montserrat, Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat),
+    licensed under the SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL).
+  - Font Awesome Free 5.9.0 symbol glyphs, Copyright (c) Font Awesome (https://fontawesome.com);
+    icons licensed CC BY 4.0, fonts SIL OFL 1.1 (https://fontawesome.com/license/free).
+
+Fonts generated into the firmware by tools/gen_fonts.py and tools/gen_latin_font.py:
+  - Lato Bold, Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (team@latofonts.com) with Reserved Font Name "Lato",
+    SIL Open Font License, Version 1.1 (tools/fonts/OFL.txt). Our bitmap glyphs (ov_fonts.c) are derived from it; they
+    are not distributed as "Lato".
+  - DejaVu Sans, Copyright (c) 2003 by Bitstream, Inc. (Bitstream Vera licence; DejaVu changes are public domain,
+    https://dejavu-fonts.github.io/). The Cyrillic and Latin-1 bitmap fonts (font_cyrillic_*.c, font_latin_*.c) are
+    generated from it; the licence text is in app/main/DejaVu-LICENSE.txt.
+
+Interface icons: the set "andrsrxn" by Andres Raxon, from Iconify (https://iconify.design), MIT licence as shown on the
+set page. The bitmaps in app/main/ov_icons.c are generated from it by tools/gen_icons.py.

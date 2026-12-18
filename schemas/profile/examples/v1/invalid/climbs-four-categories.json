@@ -1,0 +1,18 @@
+{
+  "format": "openvelo.profile",
+  "version": 1,
+  "minor": 0,
+  "id": "road",
+  "name": "Road",
+  "screens": [
+    "main"
+  ],
+  "climbs": {
+    "category_scores": [
+      1,
+      2,
+      3,
+      4
+    ]
+  }
+}

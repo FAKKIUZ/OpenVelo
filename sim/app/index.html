@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>CC700 Pro - simulatore</title>
+<style>
+  body { margin: 0; padding: 16px; background: #1c1f24; color: #e8e8e8; font: 15px system-ui, sans-serif;
+         display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+  canvas { width: 480px; height: 640px; border: 14px solid #000; border-radius: 22px; touch-action: none; cursor: pointer; }
+  aside { max-width: 280px; }
+  button { font: inherit; padding: 10px 14px; margin: 0 6px 8px 0; }
+  .warn { color: #ffb74d; }
+</style>
+</head>
+<body>
+<canvas id="lcd" width="240" height="320" aria-label="Schermo simulato"></canvas>
+<aside>
+  <h1 style="font-size:18px">Simulatore CC700 Pro</h1>
+  <p class="warn">Posizione e dati sono finti. Velocità, GPS vero, Wi-Fi e batteria si provano solo sul GEOID.</p>
+  <p>Tasti (tieni premuto per la pressione lunga):<br>
+    <button data-key="0">Tasto 1</button><button data-key="1">Tasto 2</button><button data-key="2">Tasto 3 (corsa)</button></p>
+  <p>Bici:<br><button data-cmd="v,0">Ferma</button><button data-cmd="v,18">18 km/h</button><button data-cmd="v,60">60 km/h</button>
+    <button data-cmd="r">Riparti dall'inizio</button></p>
+  <p>Fascia cardio:<br><button data-cmd="s,1">Collegata</button><button data-cmd="s,0">Persa</button></p>
+  <p>Tema:<br><button data-cmd="t,1">Giorno</button><button data-cmd="t,0">Notte</button></p>
+  <p>Sullo schermo: clic come un dito, trascina per scorrere.</p>
+  <p id="error" class="warn" role="alert"></p>
+</aside>
+<script>
+"use strict";
+const canvas = document.getElementById("lcd");
+const ctx = canvas.getContext("2d");
+const image = ctx.createImageData(240, 320);
+let queue = [], down = false;
+
+function point(e, pressed) {
+  const r = canvas.getBoundingClientRect(), b = canvas.clientLeft;
+  const x = Math.round((e.clientX - r.left - b) * 240 / canvas.clientWidth);
+  const y = Math.round((e.clientY - r.top - b) * 320 / canvas.clientHeight);
+  queue.push(["p", Math.max(0, Math.min(239, x)), Math.max(0, Math.min(319, y)), pressed ? 1 : 0]);
+}
+canvas.addEventListener("pointerdown", e => { down = true; canvas.setPointerCapture(e.pointerId); point(e, true); });
+canvas.addEventListener("pointermove", e => { if (down && queue.length < 4) point(e, true); });
+canvas.addEventListener("pointerup", e => { down = false; point(e, false); });
+
+for (const button of document.querySelectorAll("[data-cmd]"))
+  button.onclick = () => { const [name, ...a] = button.dataset.cmd.split(","); queue.push([name, ...a.map(Number)]); };
+for (const button of document.querySelectorAll("[data-key]")) {
+  let since = 0;
+  button.onpointerdown = () => { since = performance.now(); };
+  button.onclick = () => queue.push(["k", Number(button.dataset.key), performance.now() - since > 700 ? 1 : 0]);
+}
+
+async function loop() {
+  const events = queue.splice(0, 20);
+  try {
+    const reply = await fetch("/step", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(events) });
+    if (!reply.ok) throw new Error(await reply.text());
+    const px = new DataView(await reply.arrayBuffer());
+    for (let i = 0; i < 240 * 320; i++) {
+      const v = px.getUint16(i * 2, true), r = v >> 11, g = (v >> 5) & 63, b = v & 31;
+      image.data.set([r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2, 255], i * 4);
+    }
+    ctx.putImageData(image, 0, 0);
+    document.getElementById("error").textContent = "";
+  } catch (err) {
+    document.getElementById("error").textContent = "Simulatore fermo: " + err.message;
+  }
+  setTimeout(loop, queue.length ? 0 : 100);
+}
+loop();
+</script>
+</body>
+</html>

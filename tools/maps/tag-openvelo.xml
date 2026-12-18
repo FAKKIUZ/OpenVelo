@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Origin: Mapsforge tag-mapping.xml (https://github.com/mapsforge/mapsforge, LGPL-3.0-or-later), adapted for OpenVelo. See UPSTREAM.md. -->
+<!-- Only what the firmware draws (test/app/test_map_tags.py checks it), plus place names for later. A new layer or point of
+     interest needs its tag here and a new build of the maps. -->
+<tag-mapping xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" default-zoom-appear="16"
+             profile-name="default-profile" xmlns="http://mapsforge.org/tag-mapping"
+             xsi:schemaLocation="http://mapsforge.org/tag-mapping https://raw.githubusercontent.com/mapsforge/mapsforge/master/resources/tag-mapping.xsd">
+    <pois>
+        <osm-tag key="amenity" value="drinking_water" zoom-appear="10"/>
+        <osm-tag key="shop" value="supermarket" zoom-appear="10"/>
+        <osm-tag key="amenity" value="pharmacy" zoom-appear="10"/>
+        <osm-tag key="amenity" value="restaurant" zoom-appear="10"/>
+        <osm-tag key="amenity" value="pub" zoom-appear="10"/>
+        <osm-tag key="amenity" value="cafe" zoom-appear="10"/>
+        <osm-tag key="amenity" value="fast_food" zoom-appear="10"/>
+        <osm-tag key="amenity" value="bar" zoom-appear="17"/>
+        <osm-tag key="amenity" value="toilets" zoom-appear="17"/>
+        <osm-tag key="shop" value="bicycle" zoom-appear="17"/>
+        <osm-tag key="railway" value="halt" zoom-appear="16"/>
+        <osm-tag key="railway" value="station" zoom-appear="14"/>
+        <osm-tag key="tourism" value="alpine_hut" zoom-appear="15"/>
+        <osm-tag key="tourism" value="camp_site" zoom-appear="12"/>
+        <osm-tag key="tourism" value="caravan_site" zoom-appear="12"/>
+        <osm-tag key="tourism" value="hostel" zoom-appear="15"/>
+        <osm-tag key="tourism" value="hotel" zoom-appear="15"/>
+        <osm-tag key="place" value="city" zoom-appear="6"/>
+        <osm-tag key="place" value="hamlet" zoom-appear="12"/>
+        <osm-tag key="place" value="suburb" zoom-appear="11"/>
+        <osm-tag key="place" value="town" zoom-appear="9"/>
+        <osm-tag key="place" value="village" zoom-appear="11"/>
+        <osm-tag key="amenity" value="bicycle_repair_station" zoom-appear="14"/>
+        <osm-tag key="shop" value="convenience" zoom-appear="10"/>
+    </pois>
+    <ways>
+        <osm-tag key="highway" value="bridleway" zoom-appear="13"/>
+        <osm-tag key="highway" value="cycleway" zoom-appear="13"/>
+        <osm-tag key="highway" value="living_street" zoom-appear="13"/>
+        <osm-tag key="highway" value="motorway" zoom-appear="6"/>
+        <osm-tag key="highway" value="motorway_link" zoom-appear="6"/>
+        <osm-tag key="highway" value="path" zoom-appear="14"/>
+        <osm-tag key="highway" value="pedestrian" zoom-appear="14"/>
+        <osm-tag key="highway" value="primary" zoom-appear="8"/>
+        <osm-tag key="highway" value="primary_link" zoom-appear="8"/>
+        <osm-tag key="highway" value="residential" zoom-appear="12"/>
+        <osm-tag key="highway" value="road" zoom-appear="12"/>
+        <osm-tag key="highway" value="secondary" zoom-appear="9"/>
+        <osm-tag key="highway" value="secondary_link" zoom-appear="9"/>
+        <osm-tag key="highway" value="service" zoom-appear="14"/>
+        <osm-tag key="highway" value="tertiary" zoom-appear="10"/>
+        <osm-tag key="highway" value="tertiary_link" zoom-appear="10"/>
+        <osm-tag key="highway" value="track" zoom-appear="12"/>
+        <osm-tag key="highway" value="trunk" zoom-appear="6"/>
+        <osm-tag key="highway" value="trunk_link" zoom-appear="6"/>
+        <osm-tag key="highway" value="unclassified" zoom-appear="11"/>
+        <osm-tag key="natural" value="sea" zoom-appear="0"/>
+        <osm-tag key="natural" value="nosea" zoom-appear="0"/>
+        <osm-tag key="natural" value="coastline" zoom-appear="0"/>
+        <osm-tag key="natural" value="grassland" zoom-appear="10"/>
+        <osm-tag key="natural" value="heath" zoom-appear="10"/>
+        <osm-tag key="natural" value="scrub" zoom-appear="10"/>
+        <osm-tag key="natural" value="water" zoom-appear="8"/>
+        <osm-tag key="natural" value="wetland" zoom-appear="12"/>
+        <osm-tag key="natural" value="wood" zoom-appear="8"/>
+        <osm-tag key="waterway" value="canal" zoom-appear="10"/>
+        <osm-tag key="waterway" value="drain" zoom-appear="13"/>
+        <osm-tag key="waterway" value="river" zoom-appear="8"/>
+        <osm-tag key="waterway" value="riverbank" zoom-appear="8"/>
+        <osm-tag key="waterway" value="stream" zoom-appear="13"/>
+        <osm-tag key="landuse" value="allotments" zoom-appear="12"/>
+        <osm-tag key="landuse" value="basin" zoom-appear="12"/>
+        <osm-tag key="landuse" value="cemetery" zoom-appear="12"/>
+        <osm-tag key="landuse" value="forest" zoom-appear="8"/>
+        <osm-tag key="landuse" value="grass" zoom-appear="10"/>
+        <osm-tag key="landuse" value="meadow" zoom-appear="12"/>
+        <osm-tag key="landuse" value="orchard" zoom-appear="12"/>
+        <osm-tag key="landuse" value="recreation_ground" zoom-appear="12"/>
+        <osm-tag key="landuse" value="reservoir" zoom-appear="12"/>
+        <osm-tag key="landuse" value="village_green" zoom-appear="12"/>
+        <osm-tag key="leisure" value="garden" zoom-appear="12"/>
+        <osm-tag key="leisure" value="park" zoom-appear="12"/>
+        <osm-tag key="leisure" value="pitch" zoom-appear="12"/>
+        <osm-tag key="leisure" value="playground" zoom-appear="12"/>
+        <osm-tag key="railway" value="funicular" zoom-appear="12"/>
+        <osm-tag key="railway" value="light_rail" zoom-appear="12"/>
+        <osm-tag key="railway" value="narrow_gauge" zoom-appear="14"/>
+        <osm-tag key="railway" value="rail" zoom-appear="12"/>
+        <osm-tag key="area" value="yes" zoom-appear="12"/>
+        <osm-tag key="surface" value="asphalt" renderable="false"/>
+        <osm-tag key="surface" value="paved" renderable="false"/>
+        <osm-tag key="surface" value="concrete" renderable="false"/>
+        <osm-tag key="surface" value="paving_stones" renderable="false"/>
+        <osm-tag key="surface" value="sett" renderable="false"/>
+        <osm-tag key="surface" value="cobblestone" renderable="false"/>
+        <osm-tag key="surface" value="unpaved" renderable="false"/>
+        <osm-tag key="surface" value="compacted" renderable="false"/>
+        <osm-tag key="surface" value="fine_gravel" renderable="false"/>
+        <osm-tag key="surface" value="gravel" renderable="false"/>
+        <osm-tag key="surface" value="pebblestone" renderable="false"/>
+        <osm-tag key="surface" value="ground" renderable="false"/>
+        <osm-tag key="surface" value="dirt" renderable="false"/>
+        <osm-tag key="surface" value="earth" renderable="false"/>
+        <osm-tag key="surface" value="grass" renderable="false"/>
+        <osm-tag key="surface" value="sand" renderable="false"/>
+        <osm-tag key="surface" value="mud" renderable="false"/>
+        <osm-tag key="surface" value="rock" renderable="false"/>
+        <osm-tag key="waterway" value="ditch" zoom-appear="13"/>
+        <osm-tag key="bicycle" value="designated" zoom-appear="13"/>
+    </ways>
+</tag-mapping>

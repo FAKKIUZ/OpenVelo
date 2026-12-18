@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openvelo.invalid/schemas/profile/v1",
+  "title": "openvelo.profile v1",
+  "$comment": "Cross-file and per-type rules are beyond the validator subset: tools/ovconfig_check.py.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "minor",
+    "id",
+    "name",
+    "screens"
+  ],
+  "properties": {
+    "format": {
+      "const": "openvelo.profile"
+    },
+    "version": {
+      "const": 1
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "screens": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "maxItems": 64,
+      "minItems": 1
+    },
+    "theme": {
+      "$ref": "#/$defs/id"
+    },
+    "bike": {
+      "$ref": "#/$defs/id"
+    },
+    "sensors": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "heart_rate",
+          "cadence",
+          "power",
+          "speed"
+        ]
+      },
+      "maxItems": 8
+    },
+    "auto_lap": {
+      "type": "object",
+      "required": [
+        "distance_m"
+      ],
+      "properties": {
+        "distance_m": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 1000000
+        }
+      },
+      "additionalProperties": false
+    },
+    "climbs": {
+      "type": "object",
+      "$comment": "Climb detection on the PC (climb-detection.md). Defaults are provisional. Scores must increase and merge_gap_min_m must not exceed merge_gap_max_m: ovconfig_check.py.",
+      "properties": {
+        "min_length_m": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 100000
+        },
+        "min_average_gradient": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 0.3
+        },
+        "merge_gap_min_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5000
+        },
+        "merge_gap_max_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5000
+        },
+        "merge_gap_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "merge_max_drop_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "gradient_window_m": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 1000
+        },
+        "smoothing_window_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "main_min_ascent_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "main_min_average_gradient": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.3
+        },
+        "category_scores": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "minItems": 5,
+          "maxItems": 5
+        }
+      },
+      "additionalProperties": false
+    },
+    "alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/source"
+          },
+          "above": {
+            "type": "number",
+            "minimum": -1000000000.0,
+            "maximum": 1000000000.0
+          },
+          "below": {
+            "type": "number",
+            "minimum": -1000000000.0,
+            "maximum": 1000000000.0
+          }
+        },
+        "additionalProperties": false
+      },
+      "maxItems": 16
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "source": {
+      "type": "string",
+      "maxLength": 47,
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+    }
+  }
+}

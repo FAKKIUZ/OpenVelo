@@ -1,0 +1,56 @@
+/* Turns of a track, checked against the roads of the map. SPDX-License-Identifier: GPL-3.0-or-later
+ * Pure C. Bearings are degrees clockwise from north. */
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define OV_TURN_NAME 48
+#define OV_ARMS      8
+
+typedef struct {
+    size_t index;           /* point of the track at the turn */
+    float at_m;             /* metres from the start */
+    float angle;            /* change of direction, + = right */
+    float out;              /* bearing after the turn */
+} ov_turn_t;
+
+/* First change of direction of at least 45 degrees with at_m in [from_m, to_m].
+ * x, y are Web Mercator pixels (y grows southwards), cum the metres from the start. */
+bool ov_turn_next(const int32_t *x, const int32_t *y, const float *cum, size_t n,
+                  float from_m, float to_m, ov_turn_t *turn);
+
+/* The track `m` metres from the start, which need not be one of its points: position (px, py, in the same pixels),
+ * and the change of direction and bearing there, as ov_turn_next would see them (index = the point before it).
+ * False if m is outside the track. */
+bool ov_turn_at(const int32_t *x, const int32_t *y, const float *cum, size_t n, float m, ov_turn_t *turn,
+                float *px, float *py);
+
+/* Directions in which roads leave the surroundings of a point: three or more
+ * make a junction, two are only a bend. */
+typedef struct {
+    int n;
+    float bearing[OV_ARMS];
+    char name[OV_ARMS][OV_TURN_NAME];
+} ov_arms_t;
+
+/* One road; points in metres east / north of the junction. name may be NULL. */
+void ov_arms_way(ov_arms_t *a, const float *east, const float *north, size_t n, const char *name);
+bool ov_arms_junction(const ov_arms_t *a);
+/* Announce "straight on" at a junction (three roads or more) when the road changes its name: `in` is the bearing
+ * of arrival, `out` of departure. If a name is missing: only with four roads or more. */
+bool ov_arms_straight(const ov_arms_t *a, float in, float out);
+/* Name of the road leaving towards `out`, "" if none or unnamed. */
+const char *ov_arms_name(const ov_arms_t *a, float out);
+
+/* Words for a turn of `angle` degrees (+ = right), rounded to 45: keep, turn, hairpin, turn around.
+ * The texts are Italian keys of ov_tr.inc; they fit a 20 character line. */
+const char *ov_turn_text(float angle);
+
+/* A card closed by a tap stays hidden for that turn. It comes back when the turn is at near_m or less (if it was
+ * closed further away), and is forgotten when there is no turn, the turn is beyond far_m, or the distance jumps
+ * up (a new turn). */
+typedef struct { bool hidden; float last_m; } ov_dismiss_t;
+void ov_dismiss_tap(ov_dismiss_t *d);
+/* Call at every tick; `active`: a turn is ahead and a ride is on. Returns true while the card must stay hidden. */
+bool ov_dismiss_step(ov_dismiss_t *d, bool active, float dist_m, float far_m, float near_m);

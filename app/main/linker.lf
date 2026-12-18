@@ -1,0 +1,5 @@
+# openvelo: the self-update writer runs while the application's flash is being erased (ov_update_flash.c)
+[mapping:ov_update]
+archive: libmain.a
+entries:
+    ov_update_write (noflash)

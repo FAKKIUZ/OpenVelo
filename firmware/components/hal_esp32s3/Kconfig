@@ -1,0 +1,8 @@
+menu "openvelo board"
+    choice OPENVELO_BOARD
+        prompt "Target device"
+        default OPENVELO_BOARD_CC700PRO
+        config OPENVELO_BOARD_CC700PRO
+            bool "GEOID CC700 Pro"
+    endchoice
+endmenu

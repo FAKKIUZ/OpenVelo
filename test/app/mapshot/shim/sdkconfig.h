@@ -1,0 +1,2 @@
+#pragma once
+#define CONFIG_C606OSS_BOARD_CC700PRO 1

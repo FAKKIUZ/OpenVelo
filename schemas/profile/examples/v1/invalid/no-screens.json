@@ -1,0 +1,23 @@
+{
+  "format": "openvelo.profile",
+  "version": 1,
+  "minor": 0,
+  "id": "road",
+  "name": "Road",
+  "screens": [],
+  "theme": "day",
+  "bike": "road-bike",
+  "sensors": [
+    "heart_rate",
+    "power"
+  ],
+  "auto_lap": {
+    "distance_m": 5000
+  },
+  "alerts": [
+    {
+      "source": "heart_rate.current",
+      "above": 2.9
+    }
+  ]
+}

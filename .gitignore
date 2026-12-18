@@ -1,0 +1,28 @@
+build/
+__pycache__/
+*.pyc
+build-san/
+*.o
+*.png.tmp
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/dependencies.lock
+firmware/managed_components/
+
+# not published: internal notes, drafts, raw icon sources
+assets/
+CLAUDE.md
+docs/outreach-drafts/
+
+# development notes of the maintainer, kept locally
+docs/STATO.md
+docs/DECISIONI.md
+docs/TESTI.md
+docs/GRAFICA.md
+docs/NAVIGAZIONE.md
+docs/archivio.md
+docs/roadmap/
+docs/hardware/h1-step*.md
+docs/hardware/climbpro-patch-procedure.md
+docs/hardware/emmc-read-procedure.md
+docs/PUBBLICAZIONE.md

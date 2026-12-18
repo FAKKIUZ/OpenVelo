@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openvelo.invalid/schemas/trivial/v1",
+  "title": "openvelo.trivial v1 (framework self-test only; not a product format)",
+  "type": "object",
+  "required": ["format", "version", "minor", "label"],
+  "properties": {
+    "format": { "const": "openvelo.trivial" },
+    "version": { "const": 1 },
+    "minor": { "type": "integer", "minimum": 0 },
+    "label": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "level": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "tags": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/tag" } }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "tag": { "type": "string", "enum": ["a", "b", "c"] }
+  }
+}

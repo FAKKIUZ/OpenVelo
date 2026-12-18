@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openvelo.invalid/schemas/caps/v1",
+  "title": "openvelo.caps v1",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "minor",
+    "board",
+    "build",
+    "formats",
+    "datasources",
+    "widgets",
+    "limits"
+  ],
+  "properties": {
+    "format": {
+      "const": "openvelo.caps"
+    },
+    "version": {
+      "const": 1
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "board": {
+      "type": "object",
+      "required": [
+        "id",
+        "chip",
+        "flash_mb",
+        "psram_mb"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "chip": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "flash_mb": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "psram_mb": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "build": {
+      "type": "object",
+      "required": [
+        "firmware_version"
+      ],
+      "properties": {
+        "firmware_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      },
+      "additionalProperties": false
+    },
+    "formats": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "format",
+          "defined_majors",
+          "supported_majors"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "pattern": "^openvelo\\.[a-z0-9-]+$"
+          },
+          "defined_majors": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "supported_majors": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "datasources": {
+      "type": "object",
+      "required": [
+        "major",
+        "count"
+      ],
+      "properties": {
+        "major": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "additionalProperties": false
+    },
+    "widgets": {
+      "type": "object",
+      "required": [
+        "status",
+        "types"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "provisional",
+            "final"
+          ]
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-z0-9_]+$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "required": [
+        "status",
+        "basis",
+        "max_profiles",
+        "max_screens_per_profile",
+        "max_widgets_per_screen",
+        "max_grid_columns",
+        "max_grid_rows"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "provisional",
+            "final"
+          ]
+        },
+        "basis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "max_profiles": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "max_screens_per_profile": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "max_widgets_per_screen": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "max_grid_columns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "max_grid_rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

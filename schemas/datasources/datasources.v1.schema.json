@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openvelo.invalid/schemas/datasources/v1",
+  "title": "openvelo.datasources v1",
+  "$comment": "Per-type field rules and id uniqueness are beyond the validator subset: test/policy/test_caps.py.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "minor",
+    "sources"
+  ],
+  "properties": {
+    "format": {
+      "const": "openvelo.datasources"
+    },
+    "version": {
+      "const": 1
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "stale_ms"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 47,
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+        },
+        "type": {
+          "enum": [
+            "number",
+            "bool",
+            "enum",
+            "text"
+          ]
+        },
+        "quantity": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-z0-9_]+$"
+          }
+        },
+        "stale_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

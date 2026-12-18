@@ -1,0 +1,10 @@
+# REFERENCE ONLY. NEVER FLASH THIS TABLE.
+# It mirrors the partition layout documented for the stock CC700 Pro firmware (V1.710/V1.712), only so the
+# build can size-check the image. The device keeps its own table at 0x8000.
+# Name,     Type, SubType,  Offset,   Size
+nvs,        data, nvs,      0x9000,   0x4000
+otadata,    data, ota,      0xd000,   0x2000
+phy_init,   data, phy,      0xf000,   0x1000
+coredump,   data, coredump, 0x10000,  0x10000
+ota_0,      app,  ota_0,    0x20000,  0x7D0000
+ota_1,      app,  ota_1,    0x7f0000, 0x7D0000

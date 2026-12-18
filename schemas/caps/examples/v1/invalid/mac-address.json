@@ -1,0 +1,41 @@
+{
+  "format": "openvelo.caps",
+  "version": 1,
+  "minor": 0,
+  "board": {
+    "id": "cc700pro",
+    "chip": "esp32s3",
+    "flash_mb": 16,
+    "psram_mb": 8,
+    "mac": "00:00:00:00:00:00"
+  },
+  "build": {
+    "firmware_version": "0.0.0-example"
+  },
+  "formats": [
+    {
+      "format": "openvelo.caps",
+      "defined_majors": [
+        1
+      ],
+      "supported_majors": []
+    }
+  ],
+  "datasources": {
+    "major": 1,
+    "count": 1
+  },
+  "widgets": {
+    "status": "provisional",
+    "types": []
+  },
+  "limits": {
+    "status": "provisional",
+    "basis": "example",
+    "max_profiles": 1,
+    "max_screens_per_profile": 1,
+    "max_widgets_per_screen": 1,
+    "max_grid_columns": 4,
+    "max_grid_rows": 8
+  }
+}

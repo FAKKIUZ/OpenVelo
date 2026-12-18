@@ -1,0 +1,96 @@
+# OpenVelo user guide
+
+Short tour of what OpenVelo does on the GEOID CC700 Pro.
+
+**How far to trust this page.** Items marked *(not yet tried on the device)* are in the code and pass the project's tests and the PC simulator, but nobody has used them on a real CC700 Pro yet. Sensors, battery life, Wi-Fi stability and speed on the device are not measured. The interface defaults to Italian; English and Russian are available (Settings > Language and units), Russian and parts of English still need review. This guide uses the English names.
+
+## Keys and touch
+
+The device has three buttons: **Left** and **Right** on the lower edge, **Power** on the upper edge. What each does is set in Settings > Buttons. The defaults (from the code, not yet checked on a unit):
+
+| Button | Click | Hold |
+|---|---|---|
+| Left | next page | |
+| Right | start / pause / resume | end the ride |
+| Power | manual lap | power off |
+
+On the touch screen swipe sideways for pages and tap an icon to open it. If the device hangs, c606-oss reports that holding all three buttons for a few seconds hard-resets it (not tried by this project).
+
+## Home and activities
+
+The Home screen shows your totals, the current activity, Sensors, Routes, Training, History and Settings.
+
+![Home](images/home.png) An **activity** (road, gravel, MTB, trekking, or your own, up to 8) has its own data pages, its own name written into the ride file and its own bike. Switch activity from the Home activity card.
+
+## Data pages
+
+Settings > Data pages. Each activity has its own pages. Pages use a grid of cells, each cell shows one value (speed, distance, time, heart rate, cadence, power, altitude, gradient, climb data and more, with current, average and maximum variants). You can add, move and resize cells, copy the layout from another activity ("Copy from...") or go back to the factory layout.
+
+## Recording
+
+![Data page with a turn card](images/ride-turn-card.png)
+
+Rides are saved as standard **FIT** files in `openvelo/rides/` (Strava, Garmin Connect and similar import them). Auto pause (Settings > Activities, per activity) pauses below a speed you set. The History screen lists your rides; you can send them to your phone.
+
+![History](images/history.png)
+
+## Maps and navigation
+
+Maps: see [maps.md](maps.md). The map page shows your position, your track and the loaded route.
+
+| Day | Night |
+|:--:|:--:|
+| ![Map, day](images/ride-map-day.png) | ![Map, night](images/ride-map-night.png) |
+
+- **Routes**: load a `.gpx` (or a past ride) in Route. Put files in `openvelo/routes/`, or use "Get from phone". You can ride a route forwards or backwards. Waypoints in the GPX are shown.
+- **Turn guidance** (Settings > Map > Directions ("Indicazioni" in Italian)): off, arrow only, or arrow with street name. The card shows the next turn when it is within 200 m.
+- **Rejoin** (Settings > Map > Rejoin): when you leave the route by more than 50 m for 5 s, OpenVelo computes a way back on the roads and shows a yellow card. This needs a `.ovroads` file for the area. It does not route to a destination: it only brings you back to the route. *(not yet tried on the device: beep, how long the card stays after rejoining)*
+- **Arrival**: a popup "You have arrived" appears near the end of a long route. *(not yet tried on the device)*
+- **Closing alerts with a tap**: touch a turn card, the yellow rejoin card, a warning strip (GPS lost, sensor lost, off track, lap, goal), the town sign or the "Map not available" box to close it. A closed turn card stays hidden for that turn and comes back 50 m before it, with the beep. The other alerts come back when their cause ends and happens again. Pop-ups with buttons and short messages are not affected. *(not yet tried on the device)*
+
+## Climbs
+
+![Climb page](images/climb.png)
+
+OpenVelo finds climbs on the loaded route and shows profile, gradient and remaining ascent as you ride (a ClimbPro-style page). Current thresholds are provisional (PC: 500 m and 3 %; device: 400 m and 2.5 %). You can add a climb page to your data pages (Settings > Climbs). *(field test pending)*
+
+## Sensors
+
+Settings > Sensors. ANT+ heart rate, speed, cadence and power sensors. Power calibration is in the sensor detail. *(not verified on the device: power calibration, searching for sensors)* Bluetooth and Strava are not available yet.
+
+## Phone and Wi-Fi
+
+Wi-Fi networks are saved in Settings > Wi-Fi and time ("Add from phone": the device shows a code, you join its network and fill in the name and password on a web page, so nobody types on the small screen; T9 typing is also available where you write). "Get from phone" and "Rides to phone" (History) use the same temporary network, called `OpenVelo`, with a password shown on the screen. The phone page is in Italian only for now. Wi-Fi uses a lot of the device's memory and has been unstable at times *(known issue)*.
+
+## Control centre and pause menu
+
+- **Control centre**: tiles for lock, theme (day/night), sound mute (grey when all sounds are off) and power off.
+- **Pause menu**: route, sensors, lock, and a tile to hide or show points of interest on the map *(not yet tried on the device)*.
+
+## Settings
+
+![Settings](images/settings.png)
+
+Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and units, Wi-Fi and time, Services, Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes.
+
+## Updates
+
+Settings > System > Update > Check for updates. See [install.md](install.md). OpenVelo only checks when you ask, and checks the signature before writing anything.
+
+## Storage
+
+OpenVelo writes only inside `openvelo/` on the eMMC. It never formats or deletes anything outside it. Eject the USB disk from your computer before unplugging the cable.
+
+## Known limits
+
+- Wi-Fi can be unstable; internal RAM is the bottleneck.
+- Some translations are unreviewed (English, Russian).
+- The sensors list is simple; two sensors of the same kind may mix up *(known)*.
+- Rejoin cannot cross from one map region to another.
+- After a USB reset the screen stays black until you press a key. If the unit does not start at all, see "The unit does not start" in [restore.md](restore.md).
+
+*All pictures are simulator screenshots with made-up data (see [images/README.md](images/README.md)).*
+
+## Going back
+
+[restore.md](restore.md) puts the original software back.

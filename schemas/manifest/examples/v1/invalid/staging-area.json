@@ -1,0 +1,21 @@
+{
+  "format": "openvelo.manifest",
+  "version": 1,
+  "minor": 0,
+  "files": [
+    {
+      "path": ".tmp/x",
+      "size": 210,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "format": "openvelo.settings",
+      "format_version": 1,
+      "installed_by": "example"
+    },
+    {
+      "path": "maps/sample-region.map",
+      "size": 1000,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "installed_by": "example"
+    }
+  ]
+}

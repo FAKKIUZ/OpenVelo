@@ -1,0 +1,5 @@
+{
+  "format": "openvelo.screen", "version": 1, "minor": 0, "id": "mappa", "name": "Mappa",
+  "grid": { "columns": 4, "rows": 6 },
+  "widgets": [ { "id": "map", "type": "map", "x": 0, "y": 0, "w": 4, "h": 6 } ]
+}

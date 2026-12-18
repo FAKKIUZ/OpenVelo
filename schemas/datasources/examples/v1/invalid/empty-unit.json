@@ -1,0 +1,15 @@
+{
+  "format": "openvelo.datasources",
+  "version": 1,
+  "minor": 0,
+  "sources": [
+    {
+      "id": "speed.current",
+      "type": "number",
+      "quantity": "speed",
+      "unit": "",
+      "decimals": 1,
+      "stale_ms": 3000
+    }
+  ]
+}

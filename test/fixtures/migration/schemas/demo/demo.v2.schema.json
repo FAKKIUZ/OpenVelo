@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openvelo.invalid/test/demo/v2",
+  "title": "synthetic test format v2 (not a product format)",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "minor",
+    "wheel_m"
+  ],
+  "properties": {
+    "format": {
+      "const": "openvelo.demo"
+    },
+    "version": {
+      "const": 2
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "wheel_m": {
+      "type": "number",
+      "minimum": 0.001
+    }
+  },
+  "additionalProperties": false
+}

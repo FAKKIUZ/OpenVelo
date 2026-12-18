@@ -1,0 +1,12 @@
+{
+  "format": "openvelo.datasources",
+  "version": 1,
+  "minor": 0,
+  "sources": [
+    {
+      "id": "a.b",
+      "type": "bool",
+      "stale_ms": 0
+    }
+  ]
+}

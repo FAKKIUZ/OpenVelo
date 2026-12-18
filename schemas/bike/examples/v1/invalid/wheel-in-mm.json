@@ -1,0 +1,10 @@
+{
+  "format": "openvelo.bike",
+  "version": 1,
+  "minor": 0,
+  "id": "road-bike",
+  "name": "Road bike",
+  "kind": "road",
+  "wheel_circumference_m": 2105,
+  "mass_kg": 8.5
+}

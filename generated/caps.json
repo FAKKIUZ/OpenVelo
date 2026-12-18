@@ -1,0 +1,32 @@
+{
+  "format": "openvelo.caps",
+  "version": 1,
+  "minor": 0,
+  "board": {"id": "cc700pro", "chip": "esp32s3", "flash_mb": 16, "psram_mb": 8},
+  "build": {"firmware_version": "0.0.0-phase0"},
+  "formats": [
+    {"format": "openvelo.bike", "defined_majors": [1], "supported_majors": []},
+    {"format": "openvelo.caps", "defined_majors": [1], "supported_majors": []},
+    {"format": "openvelo.datasources", "defined_majors": [1], "supported_majors": [1]},
+    {"format": "openvelo.manifest", "defined_majors": [1], "supported_majors": []},
+    {"format": "openvelo.profile", "defined_majors": [1], "supported_majors": []},
+    {"format": "openvelo.screen", "defined_majors": [1], "supported_majors": []},
+    {"format": "openvelo.settings", "defined_majors": [1], "supported_majors": []},
+    {"format": "openvelo.theme", "defined_majors": [1], "supported_majors": []},
+    {"format": "openvelo.widget", "defined_majors": [1], "supported_majors": []}
+  ],
+  "datasources": {"major": 1, "count": 31},
+  "widgets": {
+    "status": "provisional",
+    "types": ["bar", "climb", "clock", "graph", "icon", "map", "number", "shape", "text"]
+  },
+  "limits": {
+    "status": "provisional",
+    "basis": "placeholder, not measured; review in T1.5, confirm on hardware (gate H2)",
+    "max_profiles": 8,
+    "max_screens_per_profile": 10,
+    "max_widgets_per_screen": 12,
+    "max_grid_columns": 4,
+    "max_grid_rows": 8
+  }
+}

@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Renders the interface icons (SVG files in assets/ui-icons/) to 8-bit alpha masks and writes
+app/main/ov_icons.c and ov_icons.h. Needs Inkscape and Pillow on the PC; the firmware needs neither.
+The masks live in flash (no RAM) and are tinted at run time with the image recolor style.
+SPDX-License-Identifier: GPL-3.0-or-later
+
+    python3 tools/gen_icons.py
+"""
+import os
+import subprocess
+import tempfile
+
+from PIL import Image
+
+# Interface icons are SVG files in assets/ui-icons/ (two-tone, currentColor); name -> file. Only the alpha is kept.
+UI_FILES = {
+    "gps": "satellite", "sens": "broadcast", "bt": "bluetooth", "wifi": "wifi-high", "back": "chevron-left", "chev": "chevron-right",
+    "phone": "device-phone", "play": "play", "pause": "pause", "stop": "square", "trash": "trash", "route": "route",
+    "routeoff": "route-off", "goal": "target", "clock": "history", "lock": "lock", "unlock": "unlock", "map": "map",
+    "flag": "flag-triangle-end", "heart": "heart", "speaker": "volume-high", "mute": "volume-off", "mount": "mountain", "globe": "globe",
+    "sun": "sun", "brightness": "brightness", "moon": "moon", "themeauto": "dark-mode", "power": "power", "user": "user",
+    "nav": "navigation", "usb": "usb-port", "refresh": "refresh", "batt": "battery", "keys": "field-button", "gear": "settings", "bike": "bicycle",
+    "arrow_fill": "arrow-fill", "arrow_stroke": "arrow-stroke", "arrow_halo": "arrow-halo",
+    "plus": "plus", "minus": "minus", "bolt": "bolt", "bolt_halo": "bolt-halo", "backspace": "backspace",
+    "pin": "pin", "pinoff": "pin-off", "check": "check", "info": "info", "warn": "warning-triangle", "sdcard": "sd-card", "undo": "undo",
+}
+# Bike icons are the owner's own SVGs (assets/bike-icons/, filled shapes in currentColor); name -> file
+BIKE_FILES = {"road": "strada", "gravel": "gravel", "mtb": "mtb", "trek": "cicloturismo"}
+# (name, pixel size): one mask per use
+ICONS = [("usb", 48), ("refresh", 22), ("nav", 14), ("pause", 48), ("gps", 14), ("sens", 14), ("bt", 14), ("wifi", 14), ("chev", 17), ("back", 22), ("phone", 22), ("play", 22), ("trash", 22), ("stop", 22), ("sens", 17), ("route", 17), ("routeoff", 17), ("keys", 17), ("road", 17), ("mtb", 17), ("trek", 17),
+         ("road", 96), ("gravel", 96), ("mtb", 96), ("trek", 96),
+         ("goal", 17), ("clock", 17), ("gear", 17), ("road", 30), ("gravel", 30), ("mtb", 30),
+         ("trek", 30), ("lock", 14), ("lock", 17), ("unlock", 30),
+         ("pause", 17), ("map", 17), ("map", 30), ("gps", 22), ("bike", 17), ("gravel", 17), ("flag", 17), ("bt", 17), ("wifi", 17), ("phone", 17), ("heart", 17), ("speaker", 17), ("speaker", 22), ("mute", 22), ("mount", 17), ("globe", 17), ("brightness", 17), ("brightness", 22), ("sun", 22), ("moon", 22), ("themeauto", 22), ("lock", 22), ("wifi", 22), ("power", 22), ("power", 17), ("user", 17), ("batt", 17),
+         ("trash", 32), ("undo", 32), ("check", 32), ("warn", 32), ("info", 32), ("sdcard", 32), ("flag", 32), ("warn", 22),
+         ("plus", 22), ("minus", 22), ("bolt", 14), ("bolt_halo", 14), ("backspace", 22), ("check", 17), ("pin", 22), ("pinoff", 22), ("route", 22), ("sens", 22),
+         ("arrow_fill", 30), ("arrow_stroke", 30), ("arrow_halo", 30),
+         ("poi_water", 18), ("poi_bar", 18), ("poi_bike", 18), ("poi_wc", 18), ("poi_shop", 18), ("poi_bed", 18), ("poi_pharm", 18), ("poi_restaurant", 18), ("poi_train", 18)]
+
+
+def svg_source(name, size):
+    if name.startswith("poi_"):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "..", "assets", "poi-icons", name[4:] + ".svg")) as f:
+            t = f.read()
+        return t.replace('width="1em" height="1em"', 'width="%d" height="%d"' % (size, size), 1)
+    if name in BIKE_FILES:
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "..", "assets", "bike-icons", BIKE_FILES[name] + ".svg")) as f:
+            t = f.read().replace("currentColor", "#fff")
+        return t.replace("<svg ", '<svg width="%d" height="%d" ' % (size, size), 1)
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "assets", "ui-icons", UI_FILES[name] + ".svg")) as f:
+        t = f.read().replace("currentColor", "#fff")
+    return t.replace('width="1em" height="1em"', 'width="%d" height="%d"' % (size, size), 1)
+
+
+def render(name, size):
+    svg = svg_source(name, size)
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = os.path.join(d, "i.svg"), os.path.join(d, "i.png")
+        with open(src, "w") as f:
+            f.write(svg)
+        subprocess.run(["inkscape", src, "-o", dst, "-w", str(size * 4), "-h", str(size * 4)], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        big = Image.open(dst).convert("RGBA").split()[3]
+    return big.resize((size, size), Image.LANCZOS).tobytes()
+
+
+# Boot logo: the only mask that is not square; (width, height) of tools/logo.svg (tracked) on screen
+LOGO = (170, 66)
+
+
+def render_logo():
+    w, h = LOGO
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.svg")
+    with tempfile.TemporaryDirectory() as d:
+        dst = os.path.join(d, "i.png")
+        subprocess.run(["inkscape", src, "-o", dst, "-w", str(w * 4), "-h", str(h * 4)], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        big = Image.open(dst).convert("RGBA").split()[3]
+    return big.resize((w, h), Image.LANCZOS).tobytes()
+
+
+def main():
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "main")
+    c = ['/* Generated by tools/gen_icons.py: do not edit. SPDX-License-Identifier: GPL-3.0-or-later */',
+         '#include "ov_icons.h"', ""]
+    h = ['/* Generated by tools/gen_icons.py: do not edit. SPDX-License-Identifier: GPL-3.0-or-later\n'
+         ' * Own icons as 8-bit alpha masks in flash. Tint with lv_obj_set_style_image_recolor(). */',
+         "#pragma once", '#include "lvgl.h"', ""]
+    masks = [("ov_icon_%s_%d" % (n, s), s, s, render(n, s)) for n, s in ICONS]
+    masks.append(("ov_icon_logo",) + LOGO + (render_logo(),))
+    for sym, w, ht, data in masks:
+        rows = ",\n".join("    " + ",".join("0x%02x" % b for b in data[i:i + 16]) for i in range(0, len(data), 16))
+        c.append("static const uint8_t %s_px[%d] = {\n%s\n};" % (sym, len(data), rows))
+        c.append("const lv_image_dsc_t %s = {\n    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, "
+                 ".w = %d, .h = %d, .stride = %d},\n    .data_size = %d,\n    .data = %s_px,\n};\n"
+                 % (sym, w, ht, w, len(data), sym))
+        h.append("extern const lv_image_dsc_t %s;" % sym)
+    with open(os.path.join(here, "ov_icons.c"), "w") as f:
+        f.write("\n".join(c))
+    with open(os.path.join(here, "ov_icons.h"), "w") as f:
+        f.write("\n".join(h) + "\n")
+
+
+if __name__ == "__main__":
+    main()

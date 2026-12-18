@@ -1,0 +1,742 @@
+{
+ "L1": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [],
+  "closes": [],
+  "delay_confirmed": [],
+  "delay_provisional": [],
+  "errors": [],
+  "provisional": 0,
+  "unavailable": 0
+ },
+ "L10": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    3035.0,
+    99.39,
+    4.89,
+    5.01,
+    1,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    -0.61,
+    -0.11
+   ]
+  ],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L11": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [],
+  "closes": [],
+  "delay_confirmed": [],
+  "delay_provisional": [],
+  "errors": [],
+  "provisional": 0,
+  "unavailable": 0
+ },
+ "L12": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    3035.0,
+    100.0,
+    4.92,
+    5.05,
+    1,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.08
+   ]
+  ],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L13a": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    3035.0,
+    100.0,
+    4.92,
+    5.01,
+    1,
+    true
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   600
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.08
+   ]
+  ],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L13b": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    1865.0,
+    42.93,
+    4.82,
+    5.01,
+    0,
+    false
+   ],
+   [
+    2295.0,
+    3035.0,
+    35.0,
+    4.9,
+    5.01,
+    0,
+    false
+   ]
+  ],
+  "closes": [
+   "altitude_gap"
+  ],
+  "delay_confirmed": [
+   510,
+   530
+  ],
+  "delay_provisional": [
+   310,
+   330
+  ],
+  "errors": [
+   [
+    -25.0,
+    -35.0,
+    -2.07,
+    -0.18
+   ],
+   [
+    -5.0,
+    35.0,
+    0.0,
+    -0.1
+   ]
+  ],
+  "provisional": 2,
+  "unavailable": 0
+ },
+ "L14a": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    3035.0,
+    100.0,
+    4.91,
+    5.01,
+    1,
+    true
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.09
+   ]
+  ],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L14b": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    3035.0,
+    100.0,
+    4.92,
+    5.01,
+    1,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.08
+   ]
+  ],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L15a": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    3035.0,
+    100.0,
+    4.93,
+    5.0,
+    1,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.07
+   ]
+  ],
+  "gradient_error": 0.01,
+  "provisional": 1,
+  "unavailable": 0,
+  "vam_error": 1
+ },
+ "L15b": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    985.0,
+    3055.0,
+    100.0,
+    4.91,
+    5.01,
+    1,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   521
+  ],
+  "delay_provisional": [
+   320
+  ],
+  "errors": [
+   [
+    -15.0,
+    55.0,
+    0.0,
+    -0.09
+   ]
+  ],
+  "gradient_error": 0.01,
+  "provisional": 1,
+  "unavailable": 0,
+  "vam_error": 1
+ },
+ "L16": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    925.0,
+    3075.0,
+    100.4,
+    4.74,
+    null,
+    1,
+    true
+   ]
+  ],
+  "closes": [],
+  "errors": [
+   [
+    -75.0,
+    75.0,
+    0.4,
+    -0.26
+   ]
+  ],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L17": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    1955.0,
+    47.42,
+    4.84,
+    5.01,
+    0,
+    false
+   ],
+   [
+    1995.0,
+    3035.0,
+    50.0,
+    4.93,
+    5.01,
+    0,
+    false
+   ]
+  ],
+  "closes": [
+   "transport"
+  ],
+  "delay_confirmed": [
+   510,
+   530
+  ],
+  "delay_provisional": [
+   310,
+   330
+  ],
+  "errors": [
+   [
+    -25.0,
+    -45.0,
+    -2.58,
+    -0.16
+   ],
+   [
+    -5.0,
+    35.0,
+    0.0,
+    -0.07
+   ]
+  ],
+  "provisional": 2,
+  "unavailable": 0
+ },
+ "L18": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    1635.0,
+    36.0,
+    5.67,
+    6.0,
+    0,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.33
+   ]
+  ],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L19": {
+  "cancelled": 0,
+  "changes": [
+   [
+    "gnss",
+    1395.0,
+    1465.0,
+    1710.0,
+    -0.01
+   ],
+   [
+    "baro",
+    2485.0,
+    2485.0,
+    2600.0,
+    0.0
+   ]
+  ],
+  "climbs": [
+   [
+    975.0,
+    3035.0,
+    100.0,
+    4.92,
+    5.01,
+    1,
+    true
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   710
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.08
+   ]
+  ],
+  "gradient_error": 0.01,
+  "lag_gnss_m": 112.5,
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L2": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    3035.0,
+    100.0,
+    4.92,
+    5.01,
+    1,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.08
+   ]
+  ],
+  "gradient_error": 0.01,
+  "lag_baro_m": 37.5,
+  "provisional": 1,
+  "unavailable": 0,
+  "vam_error": 1
+ },
+ "L20": {
+  "cancelled": 0,
+  "changes": [
+   [
+    "gnss",
+    1395.0,
+    1465.0,
+    1710.0,
+    -0.01
+   ],
+   [
+    "baro",
+    2965.0,
+    2965.0,
+    3080.0,
+    0.0
+   ]
+  ],
+  "climbs": [
+   [
+    975.0,
+    4035.0,
+    149.99,
+    4.94,
+    5.01,
+    1,
+    true
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   710
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    -0.01,
+    -0.06
+   ]
+  ],
+  "gradient_error": 0.01,
+  "lag_gnss_m": 112.5,
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L3": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    2015.0,
+    59.35,
+    5.81,
+    6.0,
+    0,
+    false
+   ],
+   [
+    2795.0,
+    4335.0,
+    104.3,
+    6.89,
+    7.01,
+    1,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510,
+   530
+  ],
+  "delay_provisional": [
+   310,
+   330
+  ],
+  "errors": [
+   [
+    -25.0,
+    15.0,
+    -0.65,
+    -0.19
+   ],
+   [
+    -5.0,
+    35.0,
+    -0.7,
+    -0.11
+   ]
+  ],
+  "provisional": 2,
+  "unavailable": 0
+ },
+ "L4": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    3035.0,
+    100.15,
+    4.9,
+    5.69,
+    1,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.15,
+    -0.1
+   ]
+  ],
+  "gradient_error": 0.69,
+  "provisional": 1,
+  "unavailable": 0,
+  "vam_error": 49
+ },
+ "L5": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    2785.0,
+    96.0,
+    5.38,
+    6.0,
+    1,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510
+  ],
+  "delay_provisional": [
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.11
+   ]
+  ],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L6": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [
+   [
+    975.0,
+    1835.0,
+    48.0,
+    5.75,
+    6.0,
+    0,
+    false
+   ],
+   [
+    2475.0,
+    3335.0,
+    48.0,
+    5.75,
+    6.0,
+    0,
+    false
+   ]
+  ],
+  "closes": [],
+  "delay_confirmed": [
+   510,
+   510
+  ],
+  "delay_provisional": [
+   310,
+   310
+  ],
+  "errors": [
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.25
+   ],
+   [
+    -25.0,
+    35.0,
+    0.0,
+    -0.25
+   ]
+  ],
+  "provisional": 2,
+  "unavailable": 0
+ },
+ "L7": {
+  "cancelled": 1,
+  "changes": [],
+  "climbs": [],
+  "closes": [],
+  "delay_confirmed": [],
+  "delay_provisional": [],
+  "errors": [],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L8": {
+  "cancelled": 1,
+  "changes": [],
+  "climbs": [],
+  "closes": [],
+  "delay_confirmed": [],
+  "delay_provisional": [],
+  "errors": [],
+  "provisional": 1,
+  "unavailable": 0
+ },
+ "L9": {
+  "cancelled": 0,
+  "changes": [],
+  "climbs": [],
+  "closes": [],
+  "delay_confirmed": [],
+  "delay_provisional": [],
+  "errors": [],
+  "provisional": 0,
+  "unavailable": 0
+ }
+}

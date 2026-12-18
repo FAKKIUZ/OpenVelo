@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="openvelo-synthetic" xmlns="http://www.topografix.com/GPX/1/1">
+<!-- Synthetic test data: no real track. SPDX-License-Identifier: GPL-3.0-or-later -->
+  <trk><name>Tratti</name><trkseg>
+      <trkpt lat="10.0000000" lon="20.0000000"><ele>500.00</ele></trkpt>
+      <trkpt lat="10.0000000" lon="20.0000000"><ele>510.00</ele></trkpt>
+      <trkpt lat="10.0001000" lon="20.0002000"></trkpt>
+      <trkpt lat="10.0002000" lon="20.0003000"></trkpt>
+      <trkpt lat="10.0003000" lon="20.0006000"><ele>520.00</ele><extensions><name>ignored</name><ele>9999999</ele></extensions></trkpt>
+    </trkseg><trkseg>
+      <trkpt lat="10.0100000" lon="20.0100000"><ele>520.00</ele></trkpt>
+    </trkseg><trkseg></trkseg><trkseg>
+      <trkpt lat="10.0200000" lon="20.0200000"><ele>400.00</ele></trkpt>
+      <trkpt lat="13.0200000" lon="20.2200000"><ele>700.00</ele></trkpt>
+      <trkpt lat="13.0201000" lon="20.2201000"></trkpt>
+    </trkseg></trk>
+  <trk><trkseg>
+      <trkpt lat="60.0000000" lon="179.9990000"><ele>1.00</ele></trkpt>
+      <trkpt lat="60.0001000" lon="-179.9990000"><ele>2.00</ele></trkpt>
+      <trkpt lat="60.0002000" lon="-179.9980000"><ele>3.00</ele></trkpt>
+      <trkpt lat="60.0002000" lon="179.9000000"></trkpt>
+  </trkseg></trk>
+</gpx>

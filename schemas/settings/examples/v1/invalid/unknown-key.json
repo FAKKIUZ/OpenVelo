@@ -1,0 +1,14 @@
+{
+  "format": "openvelo.settings",
+  "version": 1,
+  "minor": 0,
+  "active_profile": "road",
+  "units": {
+    "distance": "metric",
+    "temperature": "celsius"
+  },
+  "language": "it",
+  "time_format": "24h",
+  "utc_offset_min": 60,
+  "surprise": 1
+}

@@ -1,0 +1,446 @@
+/* PC simulator of the firmware interface: the screens, menus and map are the code of app/main,
+ * the hardware is faked here. Positions and sensor values are SIMULATED.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ *   sim_app CARD_DIR TRACK.txt      CARD_DIR stands for the eMMC, TRACK.txt ("lat lon" lines) is ridden
+ * Commands on stdin:  p X Y DOWN (pointer) | k KEY LONG | v KMH (0 = stand still) | t 0|1 (night / day)
+ *                     s 0|1 (fake heart rate sensor off / on) | r (restart the track) | f (reply: 240*320*2 bytes of RGB565) */
+#include <dirent.h>
+#include <math.h>
+#include <poll.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#include "ov_beep.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "lvgl.h"
+#include "board.h"
+#include "ant.h"
+#include "config.h"
+#include "dbglog.h"
+#include "esp_app_desc.h"
+#include "fields.h"
+#include "gps.h"
+#include "health.h"
+#include "l10n.h"
+#include "mapview.h"
+#include "ov_keys.h"
+#include "ov_upload.h"
+#include "ride.h"
+#include "route.h"
+#include "sdcard.h"
+#include "stats.h"
+#include "trip.h"
+#include "sun.h"
+#include "theme.h"
+#include "tracklog.h"
+#include "trail.h"
+#include "trip.h"
+#include "ui.h"
+#include "ui_fonts.h"
+#include "ui_port.h"
+#include "wifi_aid.h"
+#include "ov_scan.h"
+#include "ov_calib.h"
+
+#define W 240
+#define H 320
+
+/* ---- the eMMC is a directory ----------------------------------------------- */
+static const char *s_card;
+static const char *map_path(const char *p, char *buf)
+{
+    if (strncmp(p, "/sdcard", 7) != 0) return p;
+    snprintf(buf, 1024, "%s%s", s_card, p + 7);
+    return buf;
+}
+FILE *__real_fopen(const char *, const char *);
+DIR *__real_opendir(const char *);
+int __real_stat(const char *, struct stat *);
+int __real_mkdir(const char *, mode_t);
+int __real_rename(const char *, const char *);
+int __real_remove(const char *);
+int __real_unlink(const char *);
+FILE *__wrap_fopen(const char *p, const char *m) { char b[1024]; return __real_fopen(map_path(p, b), m); }
+DIR *__wrap_opendir(const char *p) { char b[1024]; return __real_opendir(map_path(p, b)); }
+int __wrap_stat(const char *p, struct stat *s) { char b[1024]; return __real_stat(map_path(p, b), s); }
+int __wrap_mkdir(const char *p, mode_t m) { char b[1024]; return __real_mkdir(map_path(p, b), m); }
+int __wrap_rename(const char *a, const char *z) { char b[1024], c[1024]; return __real_rename(map_path(a, b), map_path(z, c)); }
+int __wrap_remove(const char *p) { char b[1024]; return __real_remove(map_path(p, b)); }
+int __wrap_unlink(const char *p) { char b[1024]; return __real_unlink(map_path(p, b)); }
+
+/* ---- FreeRTOS ------------------------------------------------------------- */
+typedef struct { pthread_mutex_t m; pthread_cond_t c; unsigned count; void (*fn)(void *); void *arg; } task_t;
+static __thread task_t *s_self;
+static void *trampoline(void *p) { s_self = p; s_self->fn(s_self->arg); return NULL; }
+int xTaskCreate(void (*fn)(void *), const char *name, int stack, void *arg, int prio, TaskHandle_t *out)
+{
+    task_t *t = calloc(1, sizeof *t);
+    pthread_mutex_init(&t->m, NULL);
+    pthread_cond_init(&t->c, NULL);
+    t->fn = fn;
+    t->arg = arg;
+    if (out) *out = t;
+    pthread_t th;
+    pthread_create(&th, NULL, trampoline, t);
+    pthread_detach(th);
+    return pdPASS;
+}
+unsigned ulTaskNotifyTake(int clear, unsigned wait)
+{
+    task_t *t = s_self;
+    pthread_mutex_lock(&t->m);
+    while (!t->count) pthread_cond_wait(&t->c, &t->m);
+    unsigned n = t->count;
+    t->count = clear ? 0 : n - 1;
+    pthread_mutex_unlock(&t->m);
+    return n;
+}
+int xTaskNotifyGive(TaskHandle_t h)
+{
+    task_t *t = h;
+    pthread_mutex_lock(&t->m);
+    t->count++;
+    pthread_cond_signal(&t->c);
+    pthread_mutex_unlock(&t->m);
+    return pdPASS;
+}
+void vTaskDelay(unsigned ms) { usleep(ms * 1000); }
+void vTaskDelete(TaskHandle_t t) { pthread_exit(NULL); }
+static pthread_mutex_t *new_mutex(void)
+{
+    pthread_mutex_t *m = malloc(sizeof *m);
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(m, &a);
+    return m;
+}
+SemaphoreHandle_t xSemaphoreCreateMutex(void) { return new_mutex(); }
+int xSemaphoreTake(SemaphoreHandle_t s, unsigned wait) { return !pthread_mutex_lock(s); }
+int xSemaphoreGive(SemaphoreHandle_t s) { return !pthread_mutex_unlock(s); }
+
+/* ---- ESP-IDF and the hardware modules ------------------------------------- */
+int64_t esp_timer_get_time(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    static int64_t t0;
+    int64_t us = t.tv_sec * 1000000LL + t.tv_nsec / 1000;
+    if (!t0) t0 = us - 1000000;
+    return us - t0;
+}
+static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+const char *esp_err_to_name(esp_err_t e) { return e == ESP_OK ? "ESP_OK" : "error"; }
+const esp_app_desc_t *esp_app_get_description(void)
+{
+    static const esp_app_desc_t d = { "0.1.0", "openvelo", __DATE__, __TIME__, "PC" };
+    return &d;
+}
+
+static pthread_mutex_t *s_ui;
+void ui_lock(void) { pthread_mutex_lock(s_ui); }
+void ui_unlock(void) { pthread_mutex_unlock(s_ui); }
+static int s_px, s_py, s_down;
+bool ui_port_touch_state(int16_t *x, int16_t *y) { *x = s_px; *y = s_py; return s_down; }
+
+static gps_fix_t s_fix;
+static int s_gps_off;   /* command 'g 1': the receiver sees no fix, 3 satellites */
+static pthread_mutex_t s_fix_m = PTHREAD_MUTEX_INITIALIZER;
+void gps_get(gps_fix_t *out) { pthread_mutex_lock(&s_fix_m); *out = s_fix; pthread_mutex_unlock(&s_fix_m); }
+
+const sdcard_info_t *sdcard_info(void)
+{
+    static const sdcard_info_t i = { .mounted = true, .name = "SIM", .size_mb = 7300 };
+    return &i;
+}
+
+/* a search finds one made-up power meter, which answers a calibration at once */
+static ant_scan_cb_t s_scan_cb_sim;
+void ant_set_scan_cb(ant_scan_cb_t cb, void *ctx) { s_scan_cb_sim = cb; }
+esp_err_t ant_scan(uint16_t s)
+{
+    static const ant_scan_result_t r = { .dev_type = ANT_DEV_POWER, .dev_num = 4711, .trans_type = 5, .rssi = -60 };
+    if (s && s_scan_cb_sim) { s_scan_cb_sim(&r, false, NULL); s_scan_cb_sim(&r, true, NULL); }
+    return ESP_OK;
+}
+esp_err_t ant_power_zero(void)
+{
+    static const uint8_t ok[8] = { 0x01, 0xAC, 0xFF, 0xFF, 0xFF, 0xFF, 0x9C, 0x01 };
+    ov_calib_page(ok);
+    return ESP_OK;
+}
+esp_err_t ant_connect(uint8_t t, uint16_t n, uint8_t tr) { return ESP_OK; }
+void ant_forget(uint8_t t) {}
+static int s_hr_on;   /* command 's 1': a paired heart rate sensor is heard, 's 0': it goes silent */
+bool ant_live(uint8_t a, uint8_t b) { return a == ANT_DEV_POWER || (s_hr_on && a == ANT_DEV_HR); }
+bool ant_nrf_live(uint8_t t) { return false; }
+void ant_get(ant_sensors_t *o) { memset(o, 0, sizeof *o); }
+void ant_set_wheel_mm(uint16_t mm) {}
+float ant_wheel_m(void) { return 2.1f; }
+const ant_channel_t *ant_channels(size_t *n) { static ant_channel_t hr = { .dev_type = ANT_DEV_HR, .state = ANT_ST_SEARCHING }; *n = 1; return &hr; }
+const char *ant_dev_name(uint8_t t) { return "sensor"; }
+int nrf_link_send(uint8_t type, uint8_t cmd, const uint8_t *p, size_t n) { return 0; }
+int nrf_link_send_ctrl(uint8_t type, uint8_t grp, uint8_t id, uint8_t val)
+{
+    if (grp == 1) fprintf(stderr, "beep %u\n", id);   /* no buzzer here: say it in the log */
+    return 0;
+}
+
+static bool s_rec;
+esp_err_t tracklog_start(void) { s_rec = true; return ESP_OK; }
+void tracklog_pause(void) {}
+void tracklog_resume(void) {}
+void tracklog_stop(void) { s_rec = false; }
+bool tracklog_discard(void) { return true; }
+int tracklog_ascent_m(void) { return 612; }
+bool tracklog_active(void) { return s_rec; }
+const char *tracklog_filename(void) { return ""; }
+
+void dbglog_set_enabled(bool on) {}
+bool dbglog_enabled(void) { return false; }
+esp_err_t wifi_aid_start(const char *s, const char *p) { return ESP_FAIL; }
+esp_err_t wifi_aid_start_epo(const char *s, const char *p) { return ESP_FAIL; }
+void wifi_aid_status(char *o, size_t n) { snprintf(o, n, "simulator: no Wi-Fi"); }
+bool wifi_aid_busy(void) { return false; }
+static const ov_wifi_seen_t s_seen[] = { { "Casa", -48, false }, { "Ufficio", -61, false }, { "Bar Centrale", -74, true } };
+bool ov_scan_start(void) { return true; }
+bool ov_scan_busy(void) { return false; }
+bool ov_scan_failed(void) { return false; }
+int ov_scan_count(void) { return 3; }
+const ov_wifi_seen_t *ov_scan_get(int i) { return i >= 0 && i < 3 ? &s_seen[i] : NULL; }
+void ov_upload_start(void) {}
+bool ov_upload_take_profile(ov_upload_profile_t *out) { (void)out; return false; }
+void ov_upload_stop(void) {}
+static int s_wifi_from_phone;   /* command 'w 1': the phone "sends" a network */
+bool ov_upload_take_wifi(ov_upload_wifi_t *out)
+{
+    if (!s_wifi_from_phone) return false;
+    snprintf(out->ssid, sizeof out->ssid, "Casa %d", s_wifi_from_phone);
+    snprintf(out->pass, sizeof out->pass, "password123");
+    s_wifi_from_phone = 0;
+    return true;
+}
+void ov_upload_info(ov_upload_info_t *o)
+{
+    *o = (ov_upload_info_t){ .ssid = "OpenVelo", .password = "00000000", .ready = true,
+                             .message = "Simulatore: nessun Wi-Fi vero" };
+}
+
+/* ---- what main.c does ------------------------------------------------------ */
+static void on_ride_mode(ride_mode_t mode) { ui_set_mode(mode); }
+static void start_ride(void) { ride_start(); }
+static void end_ride(void) { ride_end(); ui_show_summary(); }
+static void recover_ride(void) { ui_toast_icon(UI_TOAST_UNDO, "Corsa recuperata"); }
+static void drop_ride(void) { ui_toast_icon(UI_TOAST_TRASH, "Corsa scartata"); }
+static void discard_ride(void) { ride_end(); ui_toast_icon(UI_TOAST_TRASH, "Corsa scartata"); }
+static void sim_screen(bool on) { (void)on; }   /* the black cover of ov_power shows it */
+static void nothing(void) {}
+
+static bool s_off;           /* "switched off": black screen until the power key is pressed */
+static char **s_argv;
+static void power_off_sim(void) { s_off = true; }
+
+static void key(uint8_t k, bool held)
+{
+    if (s_off) {   /* power on: the firmware starts again from the boot screen */
+        if (k == KEY_POWER) { fflush(stdout); execv(s_argv[0], s_argv); }
+        return;
+    }
+    if (ui_key_wake(k, held ? KEY_EVT_LONG_RELEASE : KEY_EVT_CLICK)) return;   /* screen was off: only wake it */
+    if (held && k == KEY_POWER && ui_popup_active() == UI_POPUP_NONE && !ui_summary_active() && !ui_menu_active()) {
+        ui_show_power_popup();   /* as main.c: hold the power key */
+        return;
+    }
+    uint8_t evt = held ? KEY_EVT_LONG_RELEASE : KEY_EVT_CLICK;
+    ui_key_event(k, evt);
+    ui_popup_t popup = ui_popup_active();
+    if (popup == UI_POPUP_RECOVER) return;
+    if (popup != UI_POPUP_NONE) {
+        if (!held) {
+            ui_hide_popup();
+            if (popup == UI_POPUP_END_RIDE && k == KEY_RIDE) end_ride();
+            if (popup == UI_POPUP_MOVING && k == KEY_RIDE) ride_resume();
+            if (popup == UI_POPUP_POWER && k == KEY_POWER) power_off_sim();
+        }
+        return;
+    }
+    if (ui_summary_active()) { if (!held) ui_hide_summary(); return; }
+    if (ui_menu_active() && ui_menu_key(k, evt)) return;
+    if (held) {
+        if (k == KEY_RIDE && ride_mode() != RIDE_IDLE) ui_show_end_ride_popup();
+        return;
+    }
+    switch (ov_key_action(k)) {   /* as main.c */
+    case KEYACT_PAUSE: if (ride_mode() == RIDE_IDLE) ride_toggle(); else ui_open_mini(); break;
+    case KEYACT_PAGE: ui_next_page(); break;
+    case KEYACT_LAP:
+        if (ride_mode() != RIDE_IDLE) {
+            ui_show_lap(trip_lap_manual());
+        }
+        break;
+    default: break;
+    }
+}
+
+/* ---- the simulated ride ----------------------------------------------------- */
+#define TRACK_MAX 4000
+static double s_lat[TRACK_MAX], s_lon[TRACK_MAX];
+static int s_n, s_seg;
+static double s_in_seg, s_kmh = 18;
+
+static double metres(int i)
+{
+    double dn = (s_lat[i + 1] - s_lat[i]) * 111320, de = (s_lon[i + 1] - s_lon[i]) * 111320 * cos(s_lat[i] * M_PI / 180);
+    return hypot(dn, de);
+}
+
+static void ride_step(double dt)
+{
+    double kmh = s_seg + 1 < s_n ? s_kmh : 0;
+    s_in_seg += kmh / 3.6 * dt;
+    while (s_seg + 1 < s_n && s_in_seg >= metres(s_seg)) s_in_seg -= metres(s_seg++);
+    int i = s_seg + 1 < s_n ? s_seg : s_n - 2;
+    double len = metres(i), t = s_seg + 1 < s_n && len > 0 ? s_in_seg / len : 1;
+    time_t now = time(NULL);
+    struct tm u;
+    gmtime_r(&now, &u);
+    pthread_mutex_lock(&s_fix_m);
+    s_fix = (gps_fix_t){ .valid = true, .fix_quality = 1, .sats_used = 11, .sats_in_view = 20, .hdop = 0.9f,
+                         .lat = s_lat[i] + t * (s_lat[i + 1] - s_lat[i]), .lon = s_lon[i] + t * (s_lon[i + 1] - s_lon[i]),
+                         .course_deg = (float)fmod(atan2((s_lon[i + 1] - s_lon[i]) * cos(s_lat[i] * M_PI / 180), s_lat[i + 1] - s_lat[i]) * 180 / M_PI + 360, 360),
+                         .alt_m = 150, .speed_kmh = (float)kmh, .hh = u.tm_hour, .mm = u.tm_min, .ss = u.tm_sec,
+                         .day = u.tm_mday, .mon = u.tm_mon + 1, .year = u.tm_year % 100,
+                         .sentences = 1, .last_rx_ms = now_ms() };
+    if (s_gps_off) { s_fix.valid = false; s_fix.fix_quality = 0; s_fix.sats_used = 0; s_fix.sats_in_view = 3; s_fix.baud = 9600; }
+    gps_fix_t fix = s_fix;
+    pthread_mutex_unlock(&s_fix_m);
+    ui_set_gps(&fix);
+    stats_update(STAT_SPEED, fix.speed_kmh);
+    stats_update(STAT_ALTITUDE, fix.alt_m);
+    sun_set_position(fix.lat, fix.lon);
+    route_track(fix.lat, fix.lon);
+    if (ride_recording()) trail_add(fix.lat, fix.lon);
+    trip_gps(&fix);
+    mapview_set_position(fix.lat, fix.lon, true);
+    ride_speed(fix.speed_kmh, true);
+    mapview_update_speed(fix.speed_kmh, true);
+}
+
+/* ---- screen ---------------------------------------------------------------- */
+static uint16_t s_fb[W * H], s_buf[W * H];
+static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+    int w = a->x2 - a->x1 + 1;
+    for (int y = a->y1; y <= a->y2; y++, px += w * 2) memcpy(&s_fb[y * W + a->x1], px, (size_t)w * 2);
+    lv_display_flush_ready(d);
+}
+static void pointer_cb(lv_indev_t *i, lv_indev_data_t *data)
+{
+    data->point.x = s_px;
+    data->point.y = s_py;
+    data->state = s_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    ov_beep_touch(s_down, s_px, s_py);
+}
+
+static void command(char *line, lv_display_t *d)
+{
+    int a = 0, b = 0, c = 0;
+    int n = sscanf(line + 1, "%d %d %d", &a, &b, &c);
+    ui_lock();
+    if (line[0] == 'p' && n == 3) { s_px = a; s_py = b; s_down = c != 0; lv_timer_handler(); usleep(15000); lv_timer_handler(); }
+    else if (line[0] == 'k' && n == 2) key((uint8_t)a, b != 0);
+    else if (line[0] == 'v' && n == 1 && a >= 0 && a <= 100) s_kmh = a;
+    else if (line[0] == 't' && n == 1) { config_get()->theme_auto = 0; config_get()->theme = a ? THEME_LIGHT : THEME_DARK; theme_set(config_get()->theme); }
+    else if (line[0] == 'g' && n == 1) s_gps_off = a;
+    else if (line[0] == 'w' && n == 1) s_wifi_from_phone = a;
+    else if (line[0] == 'b' && n == 1 && a >= 0 && a <= 100) ui_set_battery((uint8_t)a, 3300);
+    else if (line[0] == 'c' && n == 1) ui_set_charging(a != 0);   /* c1 on the charger, c0 off */
+    else if (line[0] == 's' && n == 1) {
+        s_hr_on = a != 0;
+        if (s_hr_on && !config_get()->nsensors) config_get()->sensors[config_get()->nsensors++] = (cfg_sensor_t){ .dev_num = 1, .dev_type = ANT_DEV_HR };
+    }
+    else if (line[0] == 'r') { s_seg = 0; s_in_seg = 0; route_load(getenv("OV_SIM_ROUTE") ? getenv("OV_SIM_ROUTE") : "demo.gpx", false); }
+    else if (line[0] == 'f') {
+        lv_timer_handler();
+        lv_refr_now(d);
+        if (s_off) memset(s_fb, 0, sizeof s_fb);   /* switched off */
+        if (fwrite(s_fb, 1, sizeof s_fb, stdout) != sizeof s_fb || fflush(stdout)) exit(1);
+    }
+    ui_unlock();
+}
+
+int main(int argc, char **argv)
+{
+    s_argv = argv;
+    if (argc != 3) { fprintf(stderr, "usage: %s CARD_DIR TRACK.txt\n", argv[0]); return 2; }
+    s_card = argv[1];
+    FILE *f = __real_fopen(argv[2], "r");
+    while (f && s_n < TRACK_MAX && fscanf(f, "%lf %lf", &s_lat[s_n], &s_lon[s_n]) == 2) s_n++;
+    if (s_n < 2) { fprintf(stderr, "no track\n"); return 1; }
+    fclose(f);
+
+    s_ui = new_mutex();
+    lv_init();
+    ui_fonts_init();
+    lv_tick_set_cb(now_ms);
+    lv_display_t *d = lv_display_create(W, H);
+    lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_buffers(d, s_buf, NULL, sizeof s_buf, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(d, flush_cb);
+    lv_indev_t *in = lv_indev_create();
+    lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(in, pointer_cb);
+    lv_obj_set_style_text_font(lv_layer_top(), ui_font(&lv_font_montserrat_14), 0);
+    lv_obj_set_style_text_font(lv_screen_active(), ui_font(&lv_font_montserrat_14), 0);
+
+    ui_lock();
+    stats_init();
+    health_init();
+    config_load();
+    l10n_set(config_get()->language);
+    fields_init();
+    sun_init();
+    ui_create();
+    ui_set_actions(start_ride, nothing, nothing);
+    ui_set_power_off_cb(power_off_sim);
+    ui_power_init(sim_screen, power_off_sim, NULL);
+    ui_set_end_ride_cb(end_ride);
+    ui_set_discard_ride_cb(discard_ride);
+    ride_init(on_ride_mode);
+    if (getenv("OV_SIM_CUT")) ui_show_recover(24.3f, recover_ride, drop_ride);   /* the ride recorder is a stub here */
+    ui_set_sd(true, "SIM", 7300);
+    ui_set_battery(82, 3900);
+    mapview_init();
+    route_load(getenv("OV_SIM_ROUTE") ? getenv("OV_SIM_ROUTE") : "demo.gpx", false);   /* OV_SIM_ROUTE: another file of the card */
+    ui_maps_changed();
+    ui_unlock();
+
+    uint32_t last = now_ms(), last_tick = 0;
+    char line[64];
+    size_t len = 0;
+    for (;;) {
+        struct pollfd p = { .fd = 0, .events = POLLIN };
+        if (poll(&p, 1, 10) > 0) {
+            char ch;
+            while (read(0, &ch, 1) == 1) {
+                if (ch != '\n') { if (len + 1 < sizeof line) line[len++] = ch; }
+                else { line[len] = 0; len = 0; command(line, d); }
+                if (poll(&p, 1, 0) <= 0) break;
+            }
+            if (p.revents & (POLLHUP | POLLERR) && !(p.revents & POLLIN)) return 0;
+        }
+        ui_lock();
+        uint32_t now = now_ms();
+        if (now - last >= 1000) {   /* the receiver reports once a second */ ride_step((now - last) / 1000.0); last = now; }
+        if (now - last_tick >= 1000) { ui_tick(now / 1000); health_tick(); last_tick = now; }
+        lv_timer_handler();
+        ui_unlock();
+    }
+}

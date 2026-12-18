@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenVelo - anteprima PC</title>
+<style>
+  body { margin: 0; padding: 16px; background: #1c1f24; color: #e8e8e8; font: 14px system-ui, sans-serif;
+         display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+  canvas { width: 480px; height: 640px; image-rendering: pixelated; border: 12px solid #000; border-radius: 12px;
+           touch-action: none; cursor: pointer; }
+  aside { max-width: 300px; }
+  button, select { font: inherit; padding: 8px 12px; margin: 0 4px 8px 0; }
+  kbd { border: 1px solid #888; border-radius: 3px; padding: 0 4px; }
+  .warn { color: #ffb74d; }
+  #editor { width: 300px; }
+  #page-tabs button.on, .box.on { outline: 3px solid #5cb0ff; }
+  #boxes { position: relative; width: 240px; height: 294px; background: #000; border-radius: 8px; margin-bottom: 8px; }
+  .box { position: absolute; margin: 0; padding: 0; font-size: 12px; background: #2f3742; color: #fff;
+         border: 1px solid #000; border-radius: 6px; cursor: pointer; overflow: hidden; }
+</style>
+</head>
+<body>
+<canvas id="lcd" width="240" height="320" aria-label="Schermo simulato 240 per 320"></canvas>
+<section id="editor">
+  <h2 style="font-size:16px;margin-top:0">Le tue pagine</h2>
+  <p id="page-tabs"></p>
+  <p><button id="add">+ Pagina</button><button id="left" aria-label="Sposta a sinistra">&larr;</button><button
+     id="right" aria-label="Sposta a destra">&rarr;</button><button id="remove">Elimina</button></p>
+  <p><label>Nome <input id="name" maxlength="20"></label></p>
+  <p><label>Layout <select id="layout"></select></label></p>
+  <div id="boxes"></div>
+  <p><label>Riquadro selezionato <select id="widget"></select></label></p>
+  <p id="saved" role="status"></p>
+</section>
+<aside>
+  <h1 style="font-size:18px">OpenVelo - anteprima</h1>
+  <p class="warn">Tutti i dati sono simulati. Non misura prestazioni del dispositivo.</p>
+  <p>Schermata: <b id="screen">-</b> <span id="error" class="warn" role="alert"></span></p>
+  <p>Tasti hardware simulati:<br>
+    <button data-key="1">Sinistro</button><button data-key="2">Destro</button></p>
+  <p>Tema:<br>
+    <button data-theme="0">Automatico</button><button data-theme="1">Giorno</button><button data-theme="2">Notte</button></p>
+  <p>Ora simulata (per il tema automatico):<br>
+    <button data-time="600">10:00</button><button data-time="995">16:35, quasi tramonto</button><button data-time="1200">20:00</button><button data-time="452">07:32, prima dell'alba</button></p>
+  <p>Avvisi simulati:<br>
+    <label><input type="checkbox" data-fault="1"> batteria scarica</label><br>
+    <label><input type="checkbox" data-fault="2"> GPS assente</label></p>
+  <p><label>Velocita simulazione
+    <select id="rate"><option value="1">x1</option><option value="4">x4</option><option value="16" selected>x16</option><option value="60">x60</option></select></label></p>
+  <p>Mouse: clic sui pulsanti, trascina a destra o sinistra per cambiare schermata.</p>
+  <p><kbd>&darr;</kbd> tasto sinistro: pagina avanti / scorre<br>
+     <kbd>Invio</kbd> tasto destro: pausa e mini menu / conferma<br>
+     <kbd>&larr;</kbd> <kbd>&rarr;</kbd> schermata (solo PC)<br>
+     <kbd>+</kbd> <kbd>-</kbd> zoom mappa (solo PC)</p>
+</aside>
+<script>
+"use strict";
+const canvas = document.getElementById("lcd");
+const ctx = canvas.getContext("2d");
+const image = ctx.createImageData(240, 320);
+let queue = [], last = performance.now(), down = false;
+
+function point(e, pressed) {
+  const r = canvas.getBoundingClientRect(), border = canvas.clientLeft;
+  const x = Math.round((e.clientX - r.left - border) * 240 / canvas.clientWidth);
+  const y = Math.round((e.clientY - r.top - border) * 320 / canvas.clientHeight);
+  const ev = ["p", Math.max(0, Math.min(239, x)), Math.max(0, Math.min(319, y)), pressed ? 1 : 0];
+  // one move per request: very small steps would not count as a swipe for LVGL
+  const tail = queue[queue.length - 1];
+  if (e.type === "pointermove" && tail && tail.move) queue.pop();
+  if (e.type === "pointermove") ev.move = true;
+  queue.push(ev);
+}
+canvas.addEventListener("pointerdown", e => { down = true; canvas.setPointerCapture(e.pointerId); point(e, true); });
+canvas.addEventListener("pointermove", e => { if (down) point(e, true); });
+for (const name of ["pointerup", "pointercancel"])
+  canvas.addEventListener(name, e => { if (down) { down = false; point(e, false); } });
+
+const keys = { ArrowDown: ["k", 1], Enter: ["k", 2], ArrowLeft: ["n", -1], ArrowRight: ["n", 1],
+               "+": ["z", 1], "-": ["z", -1] };
+addEventListener("keydown", e => {
+  if (!(e.key in keys) || e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || (e.target.tagName === "BUTTON" && e.key === "Enter")) return;
+  e.preventDefault();
+  queue.push(keys[e.key]);
+});
+for (const b of document.querySelectorAll("button[data-key]"))
+  b.addEventListener("click", () => queue.push(["k", Number(b.dataset.key)]));
+
+for (const b of document.querySelectorAll("button[data-theme]"))
+  b.addEventListener("click", () => queue.push(["t", Number(b.dataset.theme)]));
+for (const b of document.querySelectorAll("button[data-time]"))
+  b.addEventListener("click", () => queue.push(["h", Number(b.dataset.time)]));
+const faults = [...document.querySelectorAll("input[data-fault]")];
+for (const c of faults)
+  c.addEventListener("change", () => queue.push(["w", faults.reduce((n, f) => n + (f.checked ? Number(f.dataset.fault) : 0), 0)]));
+
+async function tick() {
+  const now = performance.now();
+  const dt = Math.min(200, Math.round(now - last));
+  last = now;
+  const events = queue.splice(0, 200);
+  events.push(["s", dt, Number(document.getElementById("rate").value)]);
+  try {
+    const res = await fetch("/step", { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify(events) });
+    if (!res.ok) throw new Error(await res.text());
+    const px = new Uint16Array(await res.arrayBuffer());
+    for (let i = 0; i < px.length; i++) {
+      const v = px[i], r = v >> 11, g = (v >> 5) & 63, b = v & 31;
+      image.data.set([(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2), 255], i * 4);
+    }
+    ctx.putImageData(image, 0, 0);
+    document.getElementById("screen").textContent = res.headers.get("X-Screen");
+    document.getElementById("error").textContent = "";
+  } catch (err) {
+    document.getElementById("error").textContent = "Server non raggiungibile";
+  }
+  setTimeout(tick, 60);
+}
+tick();
+
+// ---------------------------------------------------------------- page editor
+const $ = id => document.getElementById(id);
+const full = [0, 0, 4, 6];
+const LAYOUTS = {                                     // boxes [x, y, w, h] on a 4 x 6 grid
+  "1 riquadro": [full],
+  "2: grande e piccolo": [[0,0,4,5],[0,5,4,1]],
+  "2: uguali": [[0,0,4,3],[0,3,4,3]],
+  "3: grande e due": [[0,0,4,4],[0,4,2,2],[2,4,2,2]],
+  "3: righe": [[0,0,4,2],[0,2,4,2],[0,4,4,2]],
+  "4: due e due": [[0,0,4,2],[0,2,4,2],[0,4,2,2],[2,4,2,2]],
+  "5: grande e quattro": [[0,0,4,4],[0,4,2,1],[2,4,2,1],[0,5,2,1],[2,5,2,1]],
+  "6: corsa": [[0,0,4,2],[0,2,4,2],[0,4,2,1],[2,4,2,1],[0,5,2,1],[2,5,2,1]],
+  "6: griglia": [[0,0,2,2],[2,0,2,2],[0,2,2,2],[2,2,2,2],[0,4,2,2],[2,4,2,2]],
+  "7: mappa e sei": [[0,0,4,3],[0,3,2,1],[2,3,2,1],[0,4,2,1],[2,4,2,1],[0,5,2,1],[2,5,2,1]],
+  "12: griglia": [0,1,2,3,4,5].flatMap(y => [[0,y,2,1],[2,y,2,1]]),
+};
+const SPECIAL = { empty: "Vuoto", map: "Mappa", climb: "Salita e avvisi", clock: "Orologio" };
+const LABELS = { "speed.current": "Velocita", "speed.average": "Velocita media", "speed.max": "Velocita massima",
+  "distance.total": "Distanza", "time.elapsed": "Tempo totale", "time.moving": "Tempo in movimento",
+  "altitude.current": "Quota", "ascent.total": "Dislivello", "ascent.rate": "VAM", "gradient.current": "Pendenza",
+  "heart_rate.current": "Frequenza cardiaca", "cadence.current": "Cadenza", "power.current": "Potenza",
+  "temperature.current": "Temperatura", "battery.level": "Batteria", "nav.destination.distance": "Distanza all'arrivo",
+  "climb.distance_remaining": "Salita: distanza", "climb.ascent_remaining": "Salita: dislivello" };
+let pages = [], at = 0, selected = 0;
+
+const widgetValue = w => w.type === "number" ? w.source : SPECIAL[w.type] ? w.type : "empty";
+const widgetName = v => SPECIAL[v] || LABELS[v] || v;
+function makeWidget(value, box, i) {
+  const [x, y, w, h] = box, base = { id: "w" + i, x, y, w, h };
+  if (value === "empty") return { ...base, type: "text", text: " " };
+  if (value in SPECIAL) return { ...base, type: value };
+  return { ...base, type: "number", source: value };
+}
+const boxOf = w => [w.x, w.y, w.w, w.h];
+
+function render() {
+  const page = pages[at];
+  $("page-tabs").replaceChildren(...pages.map((p, i) => {
+    const b = document.createElement("button");
+    b.textContent = i + 1;
+    b.title = p.name;
+    b.className = i === at ? "on" : "";
+    b.onclick = () => { at = i; selected = 0; render(); queue.push(["g", i]); };
+    return b;
+  }));
+  $("name").value = page.name;
+  const now = JSON.stringify(page.widgets.map(boxOf));
+  const match = Object.keys(LAYOUTS).find(k => JSON.stringify(LAYOUTS[k]) === now);
+  $("layout").replaceChildren(...Object.keys(LAYOUTS).map(k => new Option(k, k)));
+  if (!match) $("layout").add(new Option("personalizzato", ""));
+  $("layout").value = match || "";
+  const rows = page.grid.rows, cols = page.grid.columns;
+  $("boxes").replaceChildren(...page.widgets.map((w, i) => {
+    const b = document.createElement("button");
+    b.className = i === selected ? "box on" : "box";
+    Object.assign(b.style, { left: w.x * 240 / cols + "px", top: w.y * 294 / rows + "px",
+                             width: w.w * 240 / cols + "px", height: w.h * 294 / rows + "px" });
+    b.textContent = widgetName(widgetValue(w));
+    b.onclick = () => { selected = i; render(); };
+    return b;
+  }));
+  $("widget").value = widgetValue(page.widgets[selected]);
+  $("add").disabled = pages.length >= 10;
+  $("remove").disabled = pages.length <= 1;
+}
+
+async function save() {
+  render();
+  const res = await fetch("/screens", { method: "POST", headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ pages, show: at }) });
+  $("saved").textContent = res.ok ? "Salvato" : "Non salvato: controlla il layout";
+}
+
+const newPage = n => ({ format: "openvelo.screen", version: 1, minor: 0, id: "p" + Date.now(), name: "Pagina " + n,
+                        grid: { columns: 4, rows: 6 },
+                        widgets: LAYOUTS["6: griglia"].map((b, i) => makeWidget("empty", b, i)) });
+$("add").onclick = () => { pages.push(newPage(pages.length + 1)); at = pages.length - 1; selected = 0; save(); };
+$("remove").onclick = () => {
+  if (!confirm("Eliminare la pagina \"" + pages[at].name + "\"?")) return;
+  pages.splice(at, 1); at = Math.max(0, at - 1); selected = 0; save();
+};
+function move(d) {
+  const to = at + d;
+  if (to < 0 || to >= pages.length) return;
+  [pages[at], pages[to]] = [pages[to], pages[at]]; at = to; save();
+}
+$("left").onclick = () => move(-1);
+$("right").onclick = () => move(1);
+$("name").onchange = () => { pages[at].name = $("name").value.trim() || "Pagina"; save(); };
+$("layout").onchange = () => {
+  const boxes = LAYOUTS[$("layout").value];
+  if (!boxes) return;
+  const keep = pages[at].widgets.map(widgetValue);
+  pages[at].grid = { columns: 4, rows: 6 };
+  pages[at].widgets = boxes.map((b, i) => makeWidget(keep[i] || "empty", b, i));
+  selected = 0;
+  save();
+};
+$("widget").onchange = () => {
+  const value = $("widget").value, page = pages[at];
+  if (value === "map")                                 // one map per page: it moves to this box
+    page.widgets = page.widgets.map((w, i) => w.type === "map" ? makeWidget("empty", boxOf(w), i) : w);
+  page.widgets[selected] = makeWidget(value, boxOf(page.widgets[selected]), selected);
+  save();
+};
+
+fetch("/screens").then(r => r.json()).then(data => {
+  pages = data.pages;
+  if (!pages.length) pages = [newPage(1)];
+  const values = ["empty", "map", "climb", "clock", ...data.sources.filter(s => !s.startsWith("position."))];
+  $("widget").replaceChildren(...values.map(v => new Option(widgetName(v), v)));
+  render();
+});
+</script>
+</body>
+</html>

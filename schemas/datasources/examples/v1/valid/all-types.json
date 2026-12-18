@@ -1,0 +1,29 @@
+{
+  "format": "openvelo.datasources",
+  "version": 1,
+  "minor": 0,
+  "sources": [
+    {
+      "id": "speed.current",
+      "type": "number",
+      "quantity": "speed",
+      "unit": "m/s",
+      "decimals": 1,
+      "stale_ms": 3000
+    },
+    {
+      "id": "gnss.fix",
+      "type": "enum",
+      "values": [
+        "none",
+        "3d"
+      ],
+      "stale_ms": 3000
+    },
+    {
+      "id": "nav.turn.street",
+      "type": "text",
+      "stale_ms": 3000
+    }
+  ]
+}

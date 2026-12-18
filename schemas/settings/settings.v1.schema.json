@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openvelo.invalid/schemas/settings/v1",
+  "title": "openvelo.settings v1",
+  "$comment": "Cross-file and per-type rules are beyond the validator subset: tools/ovconfig_check.py.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "minor",
+    "active_profile",
+    "units"
+  ],
+  "properties": {
+    "format": {
+      "const": "openvelo.settings"
+    },
+    "version": {
+      "const": 1
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "active_profile": {
+      "$ref": "#/$defs/id"
+    },
+    "units": {
+      "type": "object",
+      "required": [
+        "distance",
+        "temperature"
+      ],
+      "properties": {
+        "distance": {
+          "enum": [
+            "metric",
+            "imperial"
+          ]
+        },
+        "temperature": {
+          "enum": [
+            "celsius",
+            "fahrenheit"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$"
+    },
+    "time_format": {
+      "enum": [
+        "24h",
+        "12h"
+      ]
+    },
+    "utc_offset_min": {
+      "type": "integer",
+      "minimum": -720,
+      "maximum": 840
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    }
+  }
+}

@@ -1,0 +1,256 @@
+# openvelo host build. SPDX-License-Identifier: GPL-3.0-or-later
+# make test      host unit tests (no hardware, no network)
+# make sim       headless simulator screenshots (needs LVGL, see tools/fetch_lvgl.sh)
+# make fw-build  ESP-IDF build in a container (never flashes)
+# make budget    memory measurements in a container and QEMU (never flashes; leaves firmware/sdkconfig alone)
+CC      ?= cc
+BUILD   := build
+CFLAGS  = -std=gnu11 -D_GNU_SOURCE -pthread -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wno-error=unused-function \
+           $(SANFLAGS) \
+           -Isim/shim $(addprefix -I,$(wildcard firmware/components/*/include))
+LDLIBS  := -lm
+# Sanitizers are used when the toolchain can link them (SAN=0 disables, SAN=1 forces).
+SAN     ?= auto
+ifeq ($(SAN),auto)
+SAN := $(shell echo 'int main(void){return 0;}' | $(CC) -x c - -fsanitize=address,undefined -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0)
+endif
+ifeq ($(SAN),1)
+SANFLAGS := -fsanitize=address,undefined -fno-sanitize-recover=undefined
+else
+SANFLAGS :=
+$(info note: sanitizers unavailable or disabled (SAN=$(SAN)); building tests without them)
+endif
+
+LIB_SRCS := $(wildcard firmware/components/activity/src/*.c firmware/components/geo/src/*.c firmware/components/core/src/*.c firmware/components/nav/src/*.c) sim/shim/shim.c
+TESTS    := test_fit_roundtrip test_stats test_mapfile_errors test_datasource test_datasource_mt test_ovroute test_nrf_decode
+HDRS     := $(wildcard firmware/components/*/include/*.h sim/shim/*.h sim/shim/*/*.h)
+FW_VERSION := $(shell sed -n 's/^set(PROJECT_VER "\(.*\)")$$/\1/p' firmware/CMakeLists.txt)
+UP_TESTS := test_map_zoom test_map_header
+# upstream tests link only the module they exercise
+up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
+up_srcs_test_map_header := firmware/components/geo/src/map_header.c
+
+# make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
+.PHONY: route-test test sim check san policy gen gen-check tsan fw-build budget clean
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test
+	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
+
+$(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $< $(LIB_SRCS) $(LDLIBS)
+
+$(BUILD)/test_ov_slot: test/app/test_ov_slot.c app/main/ov_slot.c app/main/ov_slot.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_slot.c app/main/ov_slot.c
+
+slot-test: $(BUILD)/test_ov_slot
+	$(BUILD)/test_ov_slot $(BUILD)
+
+$(BUILD)/climbdump: test/nav/climbdump.c firmware/components/nav/src/ovclimb.c firmware/components/nav/include/ovclimb.h | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ test/nav/climbdump.c firmware/components/nav/src/ovclimb.c
+
+climb-c-test: $(BUILD)/climbdump
+	python3 -B -I test/nav/test_climb_c.py $(BUILD)/climbdump
+
+CLIMB_SRCS := app/main/ov_climb.c firmware/components/nav/src/ovclimb.c firmware/components/nav/src/ovgpx.c firmware/components/nav/src/ovutil.c firmware/components/core/src/datasource.c sim/shim/shim.c
+$(BUILD)/test_ov_climb: test/app/test_ov_climb.c app/main/ov_climb.h $(CLIMB_SRCS) | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_climb.c $(CLIMB_SRCS) $(LDLIBS) -lm
+
+$(BUILD)/test_ov_router: test/app/test_ov_router.c app/main/ov_router.c app/main/ov_router.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_router.c app/main/ov_router.c $(LDLIBS)
+
+$(BUILD)/test_ov_recover: test/app/test_ov_recover.c app/main/ov_recover.c app/main/ov_recover.h app/main/fit.c app/main/fit.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -Isim/app/shim -o $@ test/app/test_ov_recover.c app/main/ov_recover.c app/main/fit.c
+
+recover-test: $(BUILD)/test_ov_recover
+	$(BUILD)/test_ov_recover
+
+back-test: $(BUILD)/test_ov_back
+	$(BUILD)/test_ov_back
+
+$(BUILD)/test_ov_back: test/app/test_ov_back.c app/main/ov_back.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_back.c
+
+router-test: $(BUILD)/test_ov_router
+	python3 -B test/app/test_ov_router.py $(BUILD)/test_ov_router $(BUILD)
+
+turns-test: $(BUILD)/test_ov_turns
+	$(BUILD)/test_ov_turns
+
+$(BUILD)/test_ov_turns: test/app/test_ov_turns.c app/main/ov_turns.c app/main/ov_turns.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_turns.c app/main/ov_turns.c -lm
+
+towns-test: $(BUILD)/test_ov_towns
+	$(BUILD)/test_ov_towns
+
+$(BUILD)/test_ov_autobl: test/app/test_ov_autobl.c app/main/ov_autobl.c app/main/ov_autobl.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_autobl.c app/main/ov_autobl.c -lm
+
+autobl-test: $(BUILD)/test_ov_autobl
+	$(BUILD)/test_ov_autobl
+
+$(BUILD)/test_ov_bikes: test/app/test_ov_bikes.c app/main/ov_bikes.c app/main/ov_bikes.h | $(BUILD)
+	$(CC) $(CFLAGS) -Itest/app/stub -Iapp/main -Isim/app/shim -o $@ test/app/test_ov_bikes.c app/main/ov_bikes.c
+
+bikes-test: $(BUILD)/test_ov_bikes
+	$(BUILD)/test_ov_bikes
+
+$(BUILD)/test_ov_actpages: test/app/test_ov_actpages.c app/main/ov_actpages.c app/main/ov_actpages.h app/main/ov_fieldfmt.c app/main/ov_grid.c | $(BUILD)
+	$(CC) $(CFLAGS) -Itest/app/stub -Iapp/main -Isim/shim -Isim/app/shim -o $@ test/app/test_ov_actpages.c app/main/ov_actpages.c app/main/ov_fieldfmt.c app/main/ov_grid.c
+
+actpages-test: $(BUILD)/test_ov_actpages
+	$(BUILD)/test_ov_actpages
+
+$(BUILD)/test_ov_climbpage: test/app/test_ov_climbpage.c app/main/ov_climbpage.c app/main/ov_climbpage.h app/main/ov_fieldfmt.c app/main/ov_grid.c | $(BUILD)
+	$(CC) $(CFLAGS) -Itest/app/stub -Iapp/main -Isim/shim -Isim/app/shim -o $@ test/app/test_ov_climbpage.c app/main/ov_climbpage.c app/main/ov_fieldfmt.c app/main/ov_grid.c
+
+climbpage-test: $(BUILD)/test_ov_climbpage
+	$(BUILD)/test_ov_climbpage
+
+$(BUILD)/test_ov_beep: test/app/test_ov_beep.c app/main/ov_beep.c app/main/ov_beep.h | $(BUILD)
+	$(CC) $(CFLAGS) -Itest/app/stub -Iapp/main -Isim/shim -Isim/app/shim -o $@ test/app/test_ov_beep.c app/main/ov_beep.c
+
+beep-test: $(BUILD)/test_ov_beep
+	$(BUILD)/test_ov_beep
+
+$(BUILD)/test_ov_grid: test/app/test_ov_grid.c app/main/ov_grid.c app/main/ov_grid.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_grid.c app/main/ov_grid.c
+
+grid-test: $(BUILD)/test_ov_grid
+	$(BUILD)/test_ov_grid
+
+$(BUILD)/test_ov_fieldfmt: test/app/test_ov_fieldfmt.c app/main/ov_fieldfmt.c app/main/ov_fieldfmt.h app/main/ov_grid.c app/main/ov_grid.h app/main/fields.h | $(BUILD)
+	$(CC) $(CFLAGS) -Itest/app/stub -Iapp/main -Isim/shim -Isim/app/shim -o $@ test/app/test_ov_fieldfmt.c app/main/ov_fieldfmt.c app/main/ov_grid.c
+
+fieldfmt-test: $(BUILD)/test_ov_fieldfmt
+	$(BUILD)/test_ov_fieldfmt
+
+$(BUILD)/test_ov_towns: test/app/test_ov_towns.c app/main/ov_towns.c app/main/ov_towns.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_towns.c app/main/ov_towns.c -lm
+
+upload-test: $(BUILD)/test_mapnames_fold $(BUILD)/test_mapfile_poi $(BUILD)/test_ov_mapdl $(BUILD)/test_ov_update $(BUILD)/test_ov_update_write $(BUILD)/test_ov_mapfiles $(BUILD)/test_ov_upload $(BUILD)/test_ov_form $(BUILD)/test_ov_wifi $(BUILD)/test_ov_t9 $(BUILD)/test_ov_calib
+	$(BUILD)/test_mapnames_fold
+	$(BUILD)/test_mapfile_poi
+	$(BUILD)/test_ov_mapdl
+	$(BUILD)/test_ov_update
+	$(BUILD)/test_ov_update_write
+	$(BUILD)/test_ov_mapfiles
+	$(BUILD)/test_ov_upload
+	$(BUILD)/test_ov_form
+	$(BUILD)/test_ov_wifi
+	$(BUILD)/test_ov_t9
+	$(BUILD)/test_ov_calib
+	python3 -B -I test/app/test_ov_tr.py
+	python3 -B -I test/app/test_l10n.py
+	python3 -B -I test/app/test_map_catalog.py
+	python3 -B -I test/app/test_map_tags.py
+	python3 -B -I test/app/test_release_fw.py
+
+$(BUILD)/test_ov_wifi: test/app/test_ov_wifi.c app/main/ov_wifi.c app/main/ov_wifi.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_wifi.c app/main/ov_wifi.c
+
+$(BUILD)/test_ov_t9: test/app/test_ov_t9.c app/main/ov_t9.c app/main/ov_t9.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_t9.c app/main/ov_t9.c
+
+$(BUILD)/test_ov_calib: test/app/test_ov_calib.c app/main/ov_calib.c app/main/ov_calib.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_calib.c app/main/ov_calib.c
+
+$(BUILD)/test_ov_form: test/app/test_ov_form.c app/main/ov_form.c app/main/ov_form.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_form.c app/main/ov_form.c
+
+$(BUILD)/test_ov_upload: test/app/test_ov_upload.c app/main/ov_upload_name.c app/main/ov_upload_name.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_upload.c app/main/ov_upload_name.c
+
+$(BUILD)/test_ov_update: test/app/test_ov_update.c app/main/ov_update.c app/main/ov_update.h app/main/ov_mapdl.c app/main/ov_sha256.c app/main/ov_mapfiles.c | $(BUILD)
+	$(CC) $(CFLAGS) -D_GNU_SOURCE -Iapp/main -I$(CJSON) -o $@ test/app/test_ov_update.c app/main/ov_update.c app/main/ov_mapdl.c app/main/ov_sha256.c app/main/ov_mapfiles.c $(CJSON)/cJSON.c $(LDLIBS)
+
+$(BUILD)/test_ov_update_write: test/app/test_ov_update_write.c app/main/ov_update_write.c app/main/ov_update_write.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_update_write.c app/main/ov_update_write.c
+
+$(BUILD)/test_ov_mapfiles: test/app/test_ov_mapfiles.c app/main/ov_mapfiles.c app/main/ov_mapfiles.h | $(BUILD)
+	$(CC) $(CFLAGS) -D_GNU_SOURCE -Iapp/main -o $@ test/app/test_ov_mapfiles.c app/main/ov_mapfiles.c
+
+$(BUILD)/test_mapfile_poi: test/app/test_mapfile_poi.c app/main/mapfile.c app/main/mapfile.h | $(BUILD)
+	$(CC) $(CFLAGS) -D_GNU_SOURCE -ffunction-sections -fdata-sections -Wl,--gc-sections -Itest/app/mapshot/shim -Isim/shim -Iapp/main -o $@ test/app/test_mapfile_poi.c -lm
+
+$(BUILD)/test_mapnames_fold: test/app/test_mapnames_fold.c app/main/mapfold.inc app/main/mapnames.h | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ test/app/test_mapnames_fold.c
+
+CJSON = firmware/components/ui_engine/third_party/cJSON
+$(BUILD)/test_ov_mapdl: test/app/test_ov_mapdl.c app/main/ov_mapdl.c app/main/ov_mapdl.h app/main/ov_sha256.c app/main/ov_mapfiles.c | $(BUILD)
+	$(CC) $(CFLAGS) -D_GNU_SOURCE -Iapp/main -I$(CJSON) -o $@ test/app/test_ov_mapdl.c app/main/ov_mapdl.c app/main/ov_sha256.c app/main/ov_mapfiles.c $(CJSON)/cJSON.c $(LDLIBS)
+
+climb-app-test: $(BUILD)/test_ov_climb
+	$(BUILD)/test_ov_climb
+
+route-test: $(BUILD)/ovdump
+	python3 -B -I test/nav/test_route.py $(BUILD)/ovdump
+	python3 -B -I test/nav/test_climb_live.py
+
+$(BUILD)/test_%: test/test_%.c $(LIB_SRCS) $(HDRS) | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $< $(LIB_SRCS) $(LDLIBS)
+
+$(BUILD)/test_map_zoom $(BUILD)/test_map_header: $(BUILD)/%: test/upstream/%.c | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $< $(up_srcs_$*) $(LDLIBS)
+
+# datasources.json and caps.json: `gen` rewrites the committed copies, `gen-check` fails if they are out of date
+$(BUILD)/gen_caps: tools/gen_caps.c $(LIB_SRCS) $(HDRS) firmware/CMakeLists.txt | $(BUILD)
+	$(CC) $(CFLAGS) -DOV_FIRMWARE_VERSION='"$(FW_VERSION)"' -o $@ $< $(LIB_SRCS) $(LDLIBS)
+
+gen: $(BUILD)/gen_caps
+	mkdir -p generated
+	$(BUILD)/gen_caps generated
+
+gen-check: $(BUILD)/gen_caps
+	mkdir -p $(BUILD)/generated
+	$(BUILD)/gen_caps $(BUILD)/generated
+	cmp $(BUILD)/generated/datasources.json generated/datasources.json
+	cmp $(BUILD)/generated/caps.json generated/caps.json
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+clean:
+	rm -rf $(BUILD)
+
+sim:
+	$(MAKE) -C sim
+
+# everything that does not need hardware or a container: host tests + simulator golden screenshots
+# policy checks (Python standard library only; no device access): unit tests, repository guard, compat.json validation, schema corpus, sample configuration, budget sums
+policy: gen-check
+	python3 -B -I -m unittest discover -s test/policy -p 'test_*.py'
+	python3 -B -I tools/guard_no_vendor_firmware.py
+	python3 -B -I tools/check_compat.py validate compat/compat.json
+	python3 -B -I tools/ovschema.py corpus schemas
+	python3 -B -I tools/ovconfig_check.py samples/openvelo
+	python3 -B -I tools/budget.py
+
+check: test policy
+	$(MAKE) -s -C sim check
+
+# ThreadSanitizer on the registry concurrency test, plus a negative control: without the lock it MUST report a race,
+# otherwise the passing run proves nothing. Run with SAN=0 (TSan cannot be combined with ASan).
+DS_MT := test/test_datasource_mt.c firmware/components/core/src/datasource.c sim/shim/shim.c
+$(BUILD)/tsan_ds: $(DS_MT) $(HDRS) | $(BUILD)
+	$(CC) $(CFLAGS) -fsanitize=thread -o $@ $(DS_MT) $(LDLIBS)
+
+$(BUILD)/tsan_ds_nolock: $(DS_MT) $(HDRS) | $(BUILD)
+	$(CC) $(CFLAGS) -fsanitize=thread -DOV_SHIM_NO_LOCK -o $@ $(DS_MT) $(LDLIBS)
+
+tsan: $(BUILD)/tsan_ds $(BUILD)/tsan_ds_nolock
+	TSAN_OPTIONS=halt_on_error=1 $(BUILD)/tsan_ds
+	@if out=$$(TSAN_OPTIONS=halt_on_error=1 $(BUILD)/tsan_ds_nolock 2>&1); then \
+	    echo "FAIL negative control: no error without the lock"; exit 1; fi; \
+	 echo "$$out" | grep -q 'WARNING: ThreadSanitizer: data race' || { echo "$$out"; exit 1; }; \
+	 echo "tsan negative control: race detected without the lock, as expected"
+
+# host tests with ASan+UBSan inside the ESP-IDF container (the host may lack libasan); no device is passed through
+IDF_IMAGE ?= docker.io/espressif/idf:v5.4.2
+san:
+	podman run --rm --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(IDF_IMAGE) test gen-check SAN=1 BUILD=build/san
+	podman run --rm --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(IDF_IMAGE) tsan SAN=0 BUILD=build/tsan
+
+budget:
+	tools/budget_probe/run.sh
+
+fw-build:
+	tools/build_podman.sh

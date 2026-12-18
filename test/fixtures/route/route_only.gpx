@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="openvelo-synthetic" xmlns="http://www.topografix.com/GPX/1/1">
+<!-- Synthetic test data: no real track. SPDX-License-Identifier: GPL-3.0-or-later -->
+  <rte><name>Solo percorso</name>
+      <rtept lat="47.0000000" lon="8.0000000"></rtept>
+      <rtept lat="47.0050000" lon="8.0000000"></rtept>
+      <rtept lat="47.3000000" lon="8.0900000"></rtept>
+      <rtept lat="47.3000000" lon="8.0900000"></rtept>
+      <rtept lat="47.3100000" lon="8.0910000"></rtept>
+  </rte>
+  <rte>
+      <rtept lat="48.0000000" lon="9.0000000"></rtept>
+      <rtept lat="48.0010000" lon="9.0010000"></rtept>
+  </rte>
+</gpx>
