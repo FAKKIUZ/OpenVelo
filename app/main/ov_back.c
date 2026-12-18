@@ -107,9 +107,14 @@ static ov_pt_t *ahead(float from_m, float to_m, size_t *count)
     end++;                                     /* one past the last point */
     ov_pt_t *p = n && end > first ? heap_caps_malloc((end - first) * sizeof *p, MALLOC_CAP_SPIRAM) : NULL;
     n = end;
-    for (size_t i = first; p && i < n; i++)
-        p[i - first] = (ov_pt_t){ (int32_t)lround(mapfile_py_to_lat(y[i], 20) * 1e6), (int32_t)lround(mapfile_px_to_lon(x[i], 20) * 1e6) };
+    /* under the lock only copy the pixels (lat holds x, lon holds y for now); the trigonometry runs after the unlock,
+     * so the GPS task and the progress card do not wait for it */
+    for (size_t i = first; p && i < n; i++) p[i - first] = (ov_pt_t){ x[i], y[i] };
     route_unlock();
+    for (size_t i = 0; p && i < n - first; i++) {
+        int32_t px = p[i].lat, py = p[i].lon;
+        p[i] = (ov_pt_t){ (int32_t)lround(mapfile_py_to_lat(py, 20) * 1e6), (int32_t)lround(mapfile_px_to_lon(px, 20) * 1e6) };
+    }
     *count = p ? n - first : 0;
     return p;
 }
