@@ -1,6 +1,7 @@
 /* See ov_nav.h. SPDX-License-Identifier: GPL-3.0-or-later
  * A low priority task finds the next turn (it reads the map files); an LVGL timer shows it. */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "units.h"
 #include "freertos/FreeRTOS.h"
@@ -246,11 +247,18 @@ static void arrow_into(lv_obj_t *canvas, uint32_t *pix, int *drawn, float angle)
     lv_obj_invalidate(canvas);
 }
 
+/* Arrow pictures live in PSRAM (malloc > 64 B), taken on first use: 3 x 9 KB less internal .bss. NULL: no arrow. */
+static uint32_t *pix_get(uint32_t **p)
+{
+    if (!*p) *p = malloc(sizeof(uint32_t) * ICON * ICON);
+    return *p;
+}
+
 static void arrow(float angle)
 {
-    static uint32_t pix[ICON * ICON];
+    static uint32_t *pix;
     static int drawn = 1000;
-    arrow_into(s_icon, pix, &drawn, angle);
+    if (pix_get(&pix)) arrow_into(s_icon, pix, &drawn, angle);
 }
 
 static lv_obj_t *plain_box(lv_obj_t *parent, int w, int h, lv_color_t color, int radius)
@@ -345,12 +353,12 @@ static void card_layout(const card_t *c, ov_nav_mode_t mode, float dist_m, const
 /* The card as the settings show it: the real parts, a left turn in 120 m (static, shared arrow). */
 void ov_nav_preview(lv_obj_t *parent, ov_nav_mode_t mode, const char *street, int width)
 {
-    static uint32_t pix[ICON * ICON];
+    static uint32_t *pix;
     int drawn = 1000;   /* every card has its own canvas: always attach the picture */
     card_t c;
     card_make(&c, parent);
     card_paint(&c);
-    arrow_into(c.icon, pix, &drawn, 270);
+    if (pix_get(&pix)) arrow_into(c.icon, pix, &drawn, 270);
     card_layout(&c, mode, 120, street, width);
 }
 
@@ -383,7 +391,7 @@ static void back_tap_cb(lv_event_t *e)
 
 static bool back_card(void)
 {
-    static uint32_t pix[ICON * ICON];
+    static uint32_t *pix;
     static int drawn = 1000;
     static uint32_t no_fix_since;   /* lv_tick of the first call without a fresh fix, 0: have one */
     float left, angle, turn_m;
@@ -421,7 +429,7 @@ static bool back_card(void)
     }
     card_paint(&s_back);
     lv_obj_set_style_border_color(s_back.box, theme_status(TS_AMBER), 0);
-    arrow_into(s_back.icon, pix, &drawn, 45 * roundf(angle / 45));
+    if (pix_get(&pix)) arrow_into(s_back.icon, pix, &drawn, 45 * roundf(angle / 45));
     int m = ((int)left + 5) / 10 * 10, t = ((int)turn_m + 5) / 10 * 10;
     /* the big number: to the next turn, or to the track when no turn is left */
     int big = turn_m >= 0 ? t : m;

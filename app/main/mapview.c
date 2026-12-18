@@ -1785,7 +1785,16 @@ typedef struct {
 
 static void arms_cb(const mapfile_way_t *w, void *ctx)
 {
-    static float east[MAPFILE_MAX_POINTS], north[MAPFILE_MAX_POINTS];   /* under s_mtx */
+    static float *east, *north;   /* under s_mtx; one PSRAM block taken on first use (16 KB less internal .bss) */
+    if (!east) {
+        east = malloc(2 * MAPFILE_MAX_POINTS * sizeof *east);
+        if (!east) {
+            static bool warned;
+            if (!warned) { warned = true; ESP_LOGW(TAG, "no PSRAM for the junction scratch: turns and junctions not detected"); }
+            return;
+        }
+        north = east + MAPFILE_MAX_POINTS;
+    }
     arms_ctx_t *c = ctx;
     bool road = false;
     for (int i = 0; i < w->tag_count && !road; i++) {

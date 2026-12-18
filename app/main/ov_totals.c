@@ -1,6 +1,7 @@
 /* openvelo: see ov_totals.h. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -22,7 +23,7 @@ typedef struct {
     bool seen, read, vendor;   /* vendor: the maker's FITS/FIT folder */
 } ride_t;
 
-static ride_t s_ride[MAX_RIDES];
+static ride_t *s_ride;   /* MAX_RIDES entries, PSRAM, taken on first update (10 KB less internal .bss) */
 static int s_n;
 static lv_timer_t *s_timer;
 
@@ -90,6 +91,8 @@ static void scan_dir(const char *dir, bool vendor, const char *rec)
 
 void ov_totals_update(void)
 {
+    if (!s_ride) s_ride = calloc(MAX_RIDES, sizeof *s_ride);
+    if (!s_ride) return;
     const char *rec = tracklog_active() ? strrchr(tracklog_filename(), '/') : NULL;
     for (int i = 0; i < s_n; i++) s_ride[i].seen = false;
     scan_dir(TRACKLOG_DIR, false, rec);
