@@ -1672,12 +1672,17 @@ void mapview_attach(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h
         lv_obj_set_parent(o[i], parent);
         lv_obj_remove_flag(o[i], LV_OBJ_FLAG_HIDDEN);
     }
+    /* the last picture stays until the new one is drawn (no blank flash after a pause or a menu),
+     * as long as it has the same size and palette */
+    bool dark = theme_current() == THEME_DARK;
+    bool keep = s_shown && w == s_w && h == s_h && s_shown_dark == dark;
     s_x = x;
     s_y = y;
     s_w = w;
     s_h = h;
-    uint16_t bg = theme_current() == THEME_DARK ? k_bg_dark : k_bg_light;
-    for (int32_t i = 0; i < w * h; i++) s_front[i] = bg;
+    uint16_t bg = dark ? k_bg_dark : k_bg_light;
+    if (!keep)
+        for (int32_t i = 0; i < w * h; i++) s_front[i] = bg;
     lv_canvas_set_buffer(s_canvas, s_front, w, h, LV_COLOR_FORMAT_RGB565);
     lv_obj_set_pos(s_canvas, x, y);
     lv_obj_set_style_line_color(s_scale_line, theme_colors()->fg, 0);
