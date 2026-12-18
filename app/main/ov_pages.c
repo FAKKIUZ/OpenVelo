@@ -1222,29 +1222,59 @@ static void spark_add(lv_obj_t *card, const rstat_t *r)
     lv_obj_set_style_line_color(l, theme_colors()->accent, 0);
 }
 
-static void rstat_tick(lv_timer_t *t)
+/* Keeps the summary of `name` (info NULL: the file could not be read) and shows it on its row, if the row is on screen. */
+static void rstat_store(const char *name, const route_info_t *info)
 {
-    (void)t;
+    rstat_t *slot = NULL;
+    for (int k = 0; k < MAX_ROUTES && !slot; k++) if (!s_rstat[k].name[0]) slot = &s_rstat[k];
+    if (!slot) slot = &s_rstat[0];   /* cache full: reuse */
+    memset(slot, 0, sizeof *slot);
+    if (info) {
+        slot->len_m = info->len_m;
+        slot->climb_m = info->climb_m;
+        slot->has_ele = info->has_ele;
+        if (info->has_ele) spark_from(slot, info);
+    }
+    strncpy(slot->name, name, sizeof slot->name - 1);
+    slot->done = true;
+    char txt[40];
+    rstat_text(slot, txt, sizeof txt);
     for (int i = 0; i < s_nroutes; i++) {
-        if (!s_rsub[i] || rstat_find(s_routes[i])) continue;
-        rstat_t *slot = NULL;
-        for (int k = 0; k < MAX_ROUTES && !slot; k++) if (!s_rstat[k].name[0]) slot = &s_rstat[k];
-        if (!slot) slot = &s_rstat[0];   /* cache full: reuse */
-        memset(slot, 0, sizeof *slot);
-        route_info_t info;
-        if (route_scan(s_routes[i], SPARK_N, &info) == ESP_OK) {
-            slot->len_m = info.len_m;
-            slot->climb_m = info.climb_m;
-            slot->has_ele = info.has_ele;
-            if (info.has_ele) spark_from(slot, &info);
-            route_info_free(&info);
-        }
-        strncpy(slot->name, s_routes[i], sizeof slot->name - 1);
-        slot->done = true;
-        char txt[40];
-        rstat_text(slot, txt, sizeof txt);
+        if (!s_rsub[i] || strcmp(s_routes[i], name)) continue;
         lv_label_set_text(s_rsub[i], txt);
         spark_add(lv_obj_get_parent(lv_obj_get_parent(s_rsub[i])), slot);
+    }
+}
+
+/* A long GPX file is read a slice per tick, so the interface keeps moving; a FIT file or a failed start is read whole. */
+#define SCAN_SLICE_BYTES (16 * 1024)
+#define SCAN_SLICE_MS 30
+static route_scan_t *s_rscan;
+static char s_rscan_name[ROUTE_NAME_MAX];
+
+static void rstat_tick(lv_timer_t *t)
+{
+    route_info_t info;
+    if (s_rscan) {
+        int r = route_scan_step(s_rscan, SCAN_SLICE_BYTES, &info);
+        if (r == ROUTE_SCAN_MORE) return;
+        s_rscan = NULL;                       /* done or failed: the scan is released; the next file follows at the same pace */
+        rstat_store(s_rscan_name, r == ESP_OK ? &info : NULL);
+        if (r == ESP_OK) route_info_free(&info);
+        return;
+    }
+    for (int i = 0; i < s_nroutes; i++) {
+        if (!s_rsub[i] || rstat_find(s_routes[i])) continue;
+        strncpy(s_rscan_name, s_routes[i], sizeof s_rscan_name - 1);
+        s_rscan_name[sizeof s_rscan_name - 1] = 0;
+        if ((s_rscan = route_scan_begin(s_rscan_name, SPARK_N)) != NULL) {
+            lv_timer_set_period(t, SCAN_SLICE_MS);
+            return;
+        }
+        lv_timer_set_period(t, 120);          /* a whole-file read: leave the interface time between files */
+        bool ok = route_scan(s_rscan_name, SPARK_N, &info) == ESP_OK;
+        rstat_store(s_rscan_name, ok ? &info : NULL);
+        if (ok) route_info_free(&info);
         return;   /* one file per tick */
     }
     lv_timer_pause(s_rtimer);
@@ -1254,6 +1284,7 @@ static void ride_when(const history_entry_t *e, char *out, size_t n);
 
 static void routes_close(void)
 {
+    if (s_rscan) { route_scan_cancel(s_rscan); s_rscan = NULL; }
     if (s_rtimer) { lv_timer_delete(s_rtimer); s_rtimer = NULL; }
     memset(s_rsub, 0, sizeof s_rsub);
 }

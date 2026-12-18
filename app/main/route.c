@@ -275,6 +275,25 @@ esp_err_t route_load(const char *name, bool reverse)
     return ESP_OK;
 }
 
+/* The summary of a finished scan; the thinned points pass to `info`, the rest of `b` is released. */
+static void finish_info(const char *name, build_t *b, route_info_t *info)
+{
+    info->npoints = b->total;
+    info->len_m = (float)b->len_m;
+    info->has_ele = b->has_ele;
+    info->climb_m = (float)b->climb_m;
+    info->descent_m = (float)b->descent_m;
+    info->min_ele_m = b->min_ele;
+    info->max_ele_m = b->max_ele;
+    info->min_lat = b->min_lat; info->min_lon = b->min_lon; info->max_lat = b->max_lat; info->max_lon = b->max_lon;
+    info->x20 = b->x; info->y20 = b->y; info->ele = b->ele; info->n = b->n;
+    free(b->cum);
+    b->x = b->y = b->ele = NULL;
+    b->cum = NULL;
+    ESP_LOGI(TAG, "%s: %lu points, %.1f km, %s+%.0f/-%.0f m", name, (unsigned long)info->npoints, b->len_m / 1000,
+             info->has_ele ? "" : "no elevation ", b->climb_m, b->descent_m);
+}
+
 esp_err_t route_scan(const char *name, size_t max_points, route_info_t *info)
 {
     memset(info, 0, sizeof *info);
@@ -286,19 +305,66 @@ esp_err_t route_scan(const char *name, size_t max_points, route_info_t *info)
         free(b.x); free(b.y); free(b.cum); free(b.ele);
         return err;
     }
-    info->npoints = b.total;
-    info->len_m = (float)b.len_m;
-    info->has_ele = b.has_ele;
-    info->climb_m = (float)b.climb_m;
-    info->descent_m = (float)b.descent_m;
-    info->min_ele_m = b.min_ele;
-    info->max_ele_m = b.max_ele;
-    info->min_lat = b.min_lat; info->min_lon = b.min_lon; info->max_lat = b.max_lat; info->max_lon = b.max_lon;
-    info->x20 = b.x; info->y20 = b.y; info->ele = b.ele; info->n = b.n;
-    free(b.cum);
-    ESP_LOGI(TAG, "%s: %lu points, %.1f km, %s+%.0f/-%.0f m", name, (unsigned long)b.total, b.len_m / 1000,
-             b.has_ele ? "" : "no elevation ", b.climb_m, b.descent_m);
+    finish_info(name, &b, info);
     return ESP_OK;
+}
+
+/* A GPX scan done in slices, so the interface task can give a few KB per tick instead of the whole file at once.
+ * The same scan() and finish_info() as route_scan: the result is the same. */
+struct route_scan {
+    build_t b;
+    FILE *f;
+    char *buf;
+    size_t len;
+    char name[ROUTE_NAME_MAX];
+};
+
+static void scan_free(route_scan_t *s)
+{
+    if (s->f) fclose(s->f);
+    free(s->buf);
+    free(s->b.x); free(s->b.y); free(s->b.cum); free(s->b.ele);
+    free(s);
+}
+
+route_scan_t *route_scan_begin(const char *name, size_t max_points)
+{
+    if (route_is_fit(name)) return NULL;
+    route_scan_t *s = calloc(1, sizeof *s);
+    if (!s) return NULL;
+    char path[ROUTE_PATH_MAX];
+    route_path(name, path, sizeof path);
+    s->b.stride = 1;
+    s->f = fopen(path, "rb");
+    s->buf = heap_caps_malloc(CHUNK + CARRY, MALLOC_CAP_SPIRAM);
+    if (!s->f || !s->buf || !alloc_points(&s->b, max_points, true)) { scan_free(s); return NULL; }
+    strncpy(s->name, name, sizeof s->name - 1);
+    return s;
+}
+
+int route_scan_step(route_scan_t *s, size_t max_bytes, route_info_t *info)
+{
+    for (size_t done = 0; done == 0 || done < max_bytes; done += CHUNK) {   /* at least one block, so max_bytes 0 still advances */
+        size_t got = fread(s->buf + s->len, 1, CHUNK, s->f);
+        if (got) {
+            s->len += got;
+            scan(&s->b, s->buf, &s->len, false);
+            continue;
+        }
+        scan(&s->b, s->buf, &s->len, true);
+        memset(info, 0, sizeof *info);
+        esp_err_t err = s->b.total ? ESP_OK : ESP_ERR_INVALID_ARG;
+        if (err == ESP_OK) finish_info(s->name, &s->b, info);
+        else ESP_LOGW(TAG, "%s: no track points", s->name);
+        scan_free(s);
+        return err;
+    }
+    return ROUTE_SCAN_MORE;
+}
+
+void route_scan_cancel(route_scan_t *s)
+{
+    if (s) scan_free(s);
 }
 
 void route_info_free(route_info_t *info)

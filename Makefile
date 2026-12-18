@@ -31,8 +31,8 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: route-test size-test test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test size-test
+.PHONY: route-test size-test scan-test test sim check san policy gen gen-check tsan fw-build budget clean
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test size-test scan-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -65,6 +65,14 @@ recover-test: $(BUILD)/test_ov_recover
 
 size-test:
 	python3 -B -I test/app/test_size_tool.py
+
+ROUTE_SCAN_SRCS := app/main/route.c app/main/mapfile.c app/main/fitread.c sim/shim/shim.c
+$(BUILD)/test_route_scan: test/app/test_route_scan.c app/main/route.h $(ROUTE_SCAN_SRCS) | $(BUILD)
+	$(CC) -O1 -g -std=gnu11 -D_GNU_SOURCE -pthread -w -include stdio.h -include stdlib.h -include esp_heap_caps.h -Isim/app/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -Wl,--wrap=fopen -o $@ test/app/test_route_scan.c $(ROUTE_SCAN_SRCS) $(LDLIBS) -lz
+
+scan-test: $(BUILD)/test_route_scan
+	mkdir -p $(BUILD)/scan_test
+	$(BUILD)/test_route_scan $(BUILD)/scan_test
 
 back-test: $(BUILD)/test_ov_back
 	$(BUILD)/test_ov_back
