@@ -36,7 +36,7 @@
 #define SHOW_M       200.0f
 #define ZOOM_M       100.0f
 #define PASSED_M     10.0f
-#define BRIEF_MS     8000     /* away from the map: at SHOW_M and again near the turn */
+#define BRIEF_MS     8000     /* away from the map: at SHOW_M; from NEAR_M the card stays */
 #define NEAR_M       50.0f
 #define GPS_STALE_MS 5000    /* no fresh fix for this long: the "GPS perso" strip shows, so the way-back card hides (its arrow is old) */
 
@@ -467,8 +467,8 @@ static void ui_cb(lv_timer_t *t)
     was_far = close;
     was_near = close && n.dist_m <= NEAR_M;
     bool back = back_card();
-    bool away = ov_pages_active() || !ui_map_visible();   /* a menu, or a page without the map: the card shows 8 s, then again near the turn */
-    bool show = !back && close && (!away || (int32_t)(brief_until - now) > 0);
+    bool away = ov_pages_active() || !ui_map_visible();   /* a menu, or a page without the map: the card shows 8 s, then stays from the turn point on (NEAR_M) */
+    bool show = !back && close && (!away || n.dist_m <= NEAR_M || (int32_t)(brief_until - now) > 0);
     bool dismissed = ov_dismiss_step(&s_turn_dismiss, n.valid && ride_mode() != RIDE_IDLE, n.dist_m, SHOW_M + 30.0f, NEAR_M);
     show = show && !dismissed;
     mapview_compass_low(show || (back && !s_back_dismissed));
